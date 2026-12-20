@@ -16,6 +16,10 @@ import { Player } from './player.js';
 import { HUD } from './ui/hud.js';
 import { Controls } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
+import { chooseHoles, buildIceFishing } from './world/icefishing.js';
+import { Doors } from './world/doors.js';
+import { Interiors } from './world/interiors.js';
+import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Soundscape } from './audio.js';
 import { getWeather, describe } from './weather.js';
 import { registerSW } from 'virtual:pwa-register';
@@ -31,17 +35,21 @@ const step = async (frac, msg) => {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 };
 
+// Phones and tablets get touch controls and a lighter renderer.
+const TOUCH = isTouchDevice();
+const CULL = TOUCH ? 320 : 460; // metres before buildings and trees are hidden
+
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, TOUCH ? 1.25 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !TOUCH;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2000);
+const camera = new THREE.PerspectiveCamera(TOUCH ? 75 : 70, window.innerWidth / window.innerHeight, 0.1, 2000);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -79,6 +87,10 @@ async function init() {
   // Waystones go in before the trees so no pine grows through one.
   const waystones = chooseWaystones(world, 8);
   scene.add(buildWaystones(world, ground, village, waystones));
+  // Frozen ponds and pools become ice-fishing camps.
+  const fishing = buildIceFishing(world, village, chooseHoles(world));
+  scene.add(fishing.group);
+  commons.spots.push(...fishing.spots);
 
   await step(0.68, 'Planting the pines…');
   const trees = buildVegetation(world, ground, village);
@@ -104,9 +116,12 @@ async function init() {
 
   await step(0.88, 'Waking the villagers…');
   const life = new Life(scene, world, village, commons.spots, collision, ground);
+  const doors = new Doors(world, village.homes);
+  const interiors = new Interiors(materials, life);
 
   const player = new Player(camera, canvas, world, collision);
   const hud = new HUD(world, waystones);
+  hud.touch = TOUCH;
   const sound = new Soundscape();
   player.onStep = (run) => sound.step(run);
   let wallToast = 0;
@@ -133,23 +148,93 @@ async function init() {
   enter.textContent = 'Enter the village';
   renderer.compile(scene, camera);
 
+  // ---------------------------------------------------------------- doing things
   let started = false;
+  let inside = null; // { home, info } while indoors
+  let busy = false; // during a door transition
+
+  const layoutPos = () => [player.pos.x, -player.pos.z];
+  const layoutFwd = () => { const f = player.forward; return [f.x, -f.z]; };
   const nearStone = () => {
-    const px = player.pos.x, py = -player.pos.z;
+    if (inside) return null;
+    const [px, py] = layoutPos();
     return waystones.find((w) => Math.hypot(w.stone[0] - px, w.stone[1] - py) < 4.5) || null;
   };
+  const doorAhead = () => {
+    if (inside) return null;
+    const [px, py] = layoutPos(), [fx, fy] = layoutFwd();
+    return doors.at(px, py, fx, fy);
+  };
+
+  function goInside(home) {
+    if (busy) return;
+    busy = true;
+    const info = doors.info(home);
+    hud.whiteout(() => {
+      const room = interiors.enter(home, info.shop ? info : null, info.seed);
+      inside = { home, info };
+      player.setSpace(room.space);
+      player.placeAt(room.spawn[0], room.spawn[1], room.facing);
+      hud.setIndoors(info.title, info.subtitle);
+    }, info.title, { dark: true }).then(() => { busy = false; });
+  }
+
+  function goOutside() {
+    if (busy || !inside) return;
+    busy = true;
+    const { home } = inside;
+    hud.whiteout(() => {
+      interiors.leave();
+      inside = null;
+      player.setSpace(null);
+      const p = doors.exitPose(home);
+      player.placeAt(p.x, p.y, p.facing);
+      hud.setIndoors(null);
+    }, 'Back out into the snow', { dark: true }).then(() => { busy = false; });
+  }
+
+  /** E on a keyboard, or the Use button on a touch screen. */
+  function interact() {
+    if (busy) return;
+    if (inside) {
+      if (interiors.nearDoor(player.pos, player.forward)) { goOutside(); return; }
+      const a = interiors.talkTarget(camera.position, player.forward);
+      if (a) hud.say(a.name, interiors.greet(a));
+      return;
+    }
+    if (nearStone()) { controls.openMap(); return; }
+    const a = life.talkTarget(camera.position, player.forward);
+    if (a) { hud.say(a.name, life.greet(a)); return; }
+    const door = doorAhead();
+    if (door) goInside(door);
+  }
+
+  /** What E would do right now, shown as the prompt (and the touch Use button). */
+  function updatePrompt() {
+    if (inside) {
+      if (interiors.nearDoor(player.pos, player.forward)) return hud.setPrompt(inside.info.title, 'Door', 'Leave');
+      const a = interiors.talkTarget(camera.position, player.forward);
+      return a ? hud.setPrompt(a.name, interiors.roleLabel(a), 'Greet') : hud.setPrompt(null);
+    }
+    const stone = nearStone();
+    if (stone) return hud.setPrompt(stone.name, 'Waystone', 'Travel');
+    const a = life.talkTarget(camera.position, player.forward);
+    if (a) return hud.setPrompt(a.name, life.roleLabel(a), 'Greet');
+    const door = doorAhead();
+    if (door) { const info = doors.info(door); return hud.setPrompt(info.title, info.subtitle, 'Enter'); }
+    hud.setPrompt(null);
+  }
+
   const controls = new Controls({
-    canvas, player, hud, nearStone,
+    canvas, player, hud,
+    canOpenMap: () => !inside,
     onPause() {
       title.classList.remove('hidden');
       enter.textContent = 'Return to the village';
       text.textContent = 'Paused';
     },
     actions: {
-      KeyE() {
-        const a = life.talkTarget(camera.position, player.forward);
-        if (a) hud.say(a.name, life.greet(a));
-      },
+      KeyE: interact,
       KeyT() {
         atmosphere.hour = (atmosphere.hour + 1) % 24;
         hud.flash('You wait for an hour to pass.', 2);
@@ -157,6 +242,14 @@ async function init() {
       KeyV() { hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5); },
     },
   });
+
+  const touch = TOUCH ? new TouchControls(player, {
+    onUse: interact,
+    onJump: () => player.jump(),
+    onMap: () => controls.toggleMap(),
+  }) : null;
+  if (touch) hud.onAction = (label) => touch.setAction(label);
+
   enter.addEventListener('click', () => {
     if (!started) hud.flash(describe(weather), 4);
     started = true;
@@ -164,59 +257,65 @@ async function init() {
     sound.start();
     title.classList.add('hidden');
     hud.show();
-    player.lock();
+    if (touch) {
+      player.touch = true;
+      touch.show();
+      try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); } catch { /* not on iPhone */ }
+    } else player.lock();
   });
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) title.classList.add('hidden');
   });
   // Clicking the world (not the map) after closing it takes the pointer back.
-  canvas.addEventListener('click', () => { if (started && !player.locked && !hud.mapOpen) player.lock(); });
+  canvas.addEventListener('click', () => { if (started && !player.active && !hud.mapOpen) player.lock(); });
 
   const timer = new THREE.Timer();
   let frame = 0;
+  let clock = 0;
   const loop = () => {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.05);
+    clock += dt;
     frame++;
     if (started) {
       atmosphere.hour = (atmosphere.hour + dt / 120) % 24; // one hour every two minutes
-      if (!window.riverwood?.freeCam) player.update(dt);
+      if (!window.riverwood?.freeCam && !hud.mapOpen) player.update(dt);
       wallToast -= dt;
     }
-    const near = Math.max(0, 1 - player.wallDist / 45);
-    atmosphere.extraFog = near * near * 0.035;
-    atmosphere.update(dt, camera.position);
-    fogwall.update(dt, scene.fog.color);
-    effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
-    life.update(dt, camera.position, atmosphere.darkness);
+    if (inside) {
+      interiors.update(dt, clock, camera.position);
+      // The village carries on outside, measured from the door you came in by.
+      life.update(dt, new THREE.Vector3(inside.home.door[0], 0, -inside.home.door[1]), atmosphere.darkness);
+    } else {
+      const near = Math.max(0, 1 - player.wallDist / 45);
+      atmosphere.extraFog = near * near * 0.035;
+      atmosphere.update(dt, camera.position);
+      fogwall.update(dt, scene.fog.color);
+      effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
+      life.update(dt, camera.position, atmosphere.darkness);
+    }
     if (started) {
       hud.update(dt, player, atmosphere.hour, weather);
-      if (frame % 6 === 0) {
-        const stone = nearStone();
-        const a = stone ? null : life.talkTarget(camera.position, player.forward);
-        if (stone) hud.setPrompt(stone.name, 'Waystone', 'Travel');
-        else if (a) hud.setPrompt(a.name, life.roleLabel(a), 'Greet');
-        else hud.setPrompt(null);
-      }
-      const fires = village.fires;
+      if (frame % 6 === 0) updatePrompt();
       let fd = Infinity;
-      for (const f of fires) fd = Math.min(fd, Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
+      if (inside) fd = interiors.fireDistance(camera.position);
+      else for (const f of village.fires) fd = Math.min(fd, Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
       sound.setFireDistance(fd);
       if (hud.mapOpen && frame % 10 === 0) hud.drawMap(player);
     }
-    if (frame % 15 === 0) {
+    if (!inside && frame % 15 === 0) {
       for (const o of cullables) {
         const c = o.userData.center;
-        o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 460;
+        o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < CULL;
       }
     }
-    renderer.render(scene, camera);
+    renderer.render(inside ? interiors.scene : scene, camera);
     requestAnimationFrame(loop);
   };
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { world, village, life, player, atmosphere, scene, renderer, camera, hud, waystones, controls };
+  window.riverwood = { world, village, life, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

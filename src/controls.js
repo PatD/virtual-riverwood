@@ -36,10 +36,10 @@ export class Controls {
    * @param {import('./ui/hud.js').HUD} o.hud
    * @param {() => void} o.onPause  show the pause screen
    * @param {Record<string, () => void>} o.actions  extra key actions while walking, by code
-   * @param {() => (object|null)} o.nearStone  the waystone within reach, if any
+   * @param {() => boolean} [o.canOpenMap]  false while the map makes no sense (indoors)
    */
-  constructor({ canvas, player, hud, onPause, actions, nearStone }) {
-    Object.assign(this, { canvas, player, hud, onPause, actions, nearStone });
+  constructor({ canvas, player, hud, onPause, actions, canOpenMap = () => true }) {
+    Object.assign(this, { canvas, player, hud, onPause, actions, canOpenMap });
     this.active = false; // true once the player has entered the village
     this.travelling = false;
     hud.onTravel = (stone) => this.travel(stone);
@@ -49,11 +49,11 @@ export class Controls {
   }
 
   get paused() {
-    return this.active && !this.player.locked && !this.hud.mapOpen && !this.travelling;
+    return this.active && !this.player.active && !this.hud.mapOpen && !this.travelling;
   }
 
   onLockChange() {
-    if (!this.active || this.player.locked || this.hud.mapOpen || this.travelling) return;
+    if (!this.active || this.player.active || this.hud.mapOpen || this.travelling) return;
     this.onPause();
   }
 
@@ -66,14 +66,19 @@ export class Controls {
       if (i >= 0 && i < this.hud.waystones.length) { e.preventDefault(); this.travel(this.hud.waystones[i]); }
       return;
     }
-    if (!this.player.locked || this.travelling) return;
+    if (!this.player.active || this.travelling) return;
     if (code === 'KeyM') { e.preventDefault(); this.openMap(); return; }
-    if (code === 'KeyE' && this.nearStone()) { this.openMap(); return; }
     const act = this.actions[code];
     if (act) { e.preventDefault(); act(); }
   }
 
+  toggleMap() {
+    if (this.hud.mapOpen) this.closeMap(); else this.openMap();
+  }
+
   openMap() {
+    if (this.travelling) return;
+    if (!this.canOpenMap()) { this.hud.flash('Step outside to read the map.', 2); return; }
     this.hud.openMap(this.player);
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -90,7 +95,7 @@ export class Controls {
     this.player.lock();
     this.hud.whiteout(() => this.player.placeAt(stone.arrive[0], stone.arrive[1], stone.face), stone.name).then(() => {
       this.travelling = false;
-      if (!this.player.locked) this.onPause();
+      if (!this.player.active) this.onPause();
     });
   }
 }
