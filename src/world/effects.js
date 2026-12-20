@@ -116,7 +116,7 @@ export class Effects {
     scene.add(this.flames);
   }
 
-  update(dt, cam, darkness, fog) {
+  update(dt, cam, darkness, fog, weather) {
     this.time += dt;
     this.flameUniforms.time.value = this.time;
 
@@ -141,7 +141,8 @@ export class Effects {
       this.smokePos[i * 3 + 2] = c.z + (Math.random() - 0.5) * 0.3;
       this.smokeAge[i] = 0;
     }
-    const wind = [0.55, -0.2];
+    const ws = weather ? 0.3 + weather.windSpeed / 15 : 0.6;
+    const wind = weather ? [weather.windDir.x * ws, weather.windDir.y * ws] : [0.55, -0.2];
     for (let i = 0; i < SMOKE_N; i++) {
       if (this.smokeAge[i] >= 1) continue;
       const a = (this.smokeAge[i] += dt / LIFE);
