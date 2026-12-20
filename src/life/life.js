@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Crowd, humanParts, quadrupedParts, chickenParts, rabbitParts } from './rig.js';
+import { Crowd, EQUIPMENT, humanParts, quadrupedParts, chickenParts, rabbitParts } from './rig.js';
 import { RoadGraph } from './roads.js';
 import { mulberry32 } from '../world/data.js';
 
@@ -11,10 +11,11 @@ const TUNIC = ['#6a4a34', '#5a6a4a', '#7a3a2a', '#4a5a6a', '#8a7a5a', '#5a4a5a',
 const FUR = ['#8a7a68', '#6a5a4a', '#a49884', '#4a4038', '#c4b8a4', '#7a6450'];
 const TROUSERS = ['#4a3e34', '#3a3a3a', '#5a4a3a', '#4a4a3e', '#3e3428'];
 const BOOTS = ['#3a2a20', '#2a2420', '#4a3628'];
+const SHIELD = ['#2c3f6b', '#7a2228', '#2f5a3a', '#6b5a2a', '#4a2f5a'];
 const CLOAK = ['#3a3a42', '#4a3a2e', '#2e3a34', '#5a2e26', '#3e3a30', '#2a3040'];
 
-const NAMES_F = ['Asgerd', 'Bodil', 'Freydis', 'Gunnhild', 'Ingrid', 'Jorunn', 'Magnhild', 'Ragna', 'Sigrun', 'Vigdis', 'Yrsa', 'Dagny', 'Eydis', 'Hallgerd', 'Inga', 'Liv', 'Runa', 'Solveig', 'Tove', 'Thora', 'Ase', 'Helga', 'Gyda', 'Ottilie', 'Brenna'];
-const NAMES_M = ['Halvar', 'Ketil', 'Leif', 'Njal', 'Orm', 'Torvald', 'Ulf', 'Arne', 'Brand', 'Finn', 'Geir', 'Kolbein', 'Vemund', 'Hakon', 'Steinar', 'Gisli', 'Rolf', 'Eystein', 'Bjarni', 'Asmund', 'Ivar', 'Sigvat', 'Tormod', 'Grim', 'Oddvar'];
+export const NAMES_F = ['Asgerd', 'Bodil', 'Freydis', 'Gunnhild', 'Ingrid', 'Jorunn', 'Magnhild', 'Ragna', 'Sigrun', 'Vigdis', 'Yrsa', 'Dagny', 'Eydis', 'Hallgerd', 'Inga', 'Liv', 'Runa', 'Solveig', 'Tove', 'Thora', 'Ase', 'Helga', 'Gyda', 'Ottilie', 'Brenna'];
+export const NAMES_M = ['Halvar', 'Ketil', 'Leif', 'Njal', 'Orm', 'Torvald', 'Ulf', 'Arne', 'Brand', 'Finn', 'Geir', 'Kolbein', 'Vemund', 'Hakon', 'Steinar', 'Gisli', 'Rolf', 'Eystein', 'Bjarni', 'Asmund', 'Ivar', 'Sigvat', 'Tormod', 'Grim', 'Oddvar'];
 
 const LINES = {
   any: [
@@ -35,6 +36,26 @@ const LINES = {
   woodcutter: ['Another cord before dark, or we freeze.', 'Mind the axe, friend. It bites.', 'Pine splits easy in the cold.'],
   vendor: ['Furs, wool and good salted fish. Have a look.', 'Best prices this side of the river.', 'Bread, cheese, honey. All local.'],
   sitter: ['Sit a while. The fire is free.', 'Nothing beats a fire on a night like this.', 'Pull up a log. We were just telling stories.'],
+  knight: [
+    'Keep to the lanes after dark, traveler.',
+    'Quiet watch tonight. Just how I like it.',
+    'The mist has been creeping closer. We keep an eye on it.',
+    'Move along. Nothing to see but snow.',
+    'I swore an oath to guard {street}. Cold work, but honest.',
+  ],
+  archer: [
+    'Saw a fox by the treeline. Let it be, this time.',
+    'Cold fingers make for crooked arrows.',
+    'Nothing gets past these eyes. Not even you.',
+    'If you hear a horn, get indoors.',
+  ],
+  fisher: [
+    'Shh. You will scare the perch.',
+    'Ice is a hand thick. Safe as a floor.',
+    'Two fish since dawn. Better than yesterday.',
+    'Patience is the whole of it. That, and a warm stool.',
+    'Something big down there. I can feel it nibbling.',
+  ],
   kid: ['Bet you cannot catch me!', 'We are building a snow fort by the pond!', "Mother says I can stay out till the lanterns are lit."],
 };
 
@@ -58,7 +79,7 @@ function humanWalk(pose, ph, amt, run = false) {
   pose.head = [run ? -0.15 : 0, 0, 0];
 }
 
-function humanIdle(pose, t, seed) {
+export function humanIdle(pose, t, seed) {
   for (const k of ['legL', 'legR', 'shinL', 'shinR']) pose[k] = [0, 0, 0];
   pose.armL = [0.05, 0, 0.1 + Math.sin(t * 0.8 + seed) * 0.02];
   pose.armR = [0.05, 0, -0.1];
@@ -68,7 +89,7 @@ function humanIdle(pose, t, seed) {
   pose.head = [Math.sin(t * 0.3 + seed) * 0.08, Math.sin(t * 0.21 + seed * 3) * 0.5, 0];
 }
 
-function humanTalk(pose, t, seed) {
+export function humanTalk(pose, t, seed) {
   humanIdle(pose, t, seed);
   pose.armR = [-0.5 + Math.sin(t * 2.2 + seed) * 0.25, 0.2, -0.25];
   pose.foreR = [-1.0 + Math.sin(t * 3.1 + seed) * 0.3, 0, 0];
@@ -94,13 +115,34 @@ function humanChop(pose, t) {
   pose.tool = [1.4, 0, 0];
 }
 
-function humanSit(pose, t, seed) {
+export function humanSit(pose, t, seed) {
   pose.legL = [-1.5, 0, 0.08]; pose.legR = [-1.5, 0, -0.08];
   pose.shinL = [1.45, 0, 0]; pose.shinR = [1.45, 0, 0];
   pose.armL = [-0.75, 0, 0.15]; pose.armR = [-0.75, 0, -0.15];
   pose.foreL = [-0.7 + Math.sin(t * 0.7 + seed) * 0.05, 0, 0]; pose.foreR = [-0.7, 0, 0];
   pose.torso = [0.18, 0, 0];
   pose.head = [Math.sin(t * 0.4 + seed) * 0.1, Math.sin(t * 0.25 + seed) * 0.35, 0];
+}
+
+function archerDraw(pose, t) {
+  // Bow raised to the left, string hand drawn back to the cheek.
+  const pull = Math.min(1, ((t % 10) / 4) * 2);
+  pose.armL = [-1.45, 0.35, 0.1];
+  pose.foreL = [-0.1, 0, 0];
+  pose.armR = [-1.4, -0.55, -0.2];
+  pose.foreR = [-1.4 * pull - 0.4, 0, 0];
+  pose.torso = [0, 0.55, 0];
+  pose.head = [0, -0.5, 0];
+}
+
+function humanFish(pose, t, seed) {
+  humanSit(pose, t, seed);
+  // Elbows on knees, jigging the rod over the hole; now and then a strike.
+  const strike = (t * 0.07 + seed) % 1 > 0.94;
+  pose.armR = [-0.55 - (strike ? 0.9 : 0), 0, -0.1];
+  pose.foreR = [-0.5 + Math.sin(t * 2.4 + seed) * 0.08, 0, 0];
+  pose.torso = [0.32, 0, 0];
+  pose.head = [0.35, 0, 0];
 }
 
 function quadWalk(pose, ph, amt, run) {
@@ -142,7 +184,7 @@ export class Life {
     this.graph = new RoadGraph(world.layout.roads);
 
     this.crowds = {
-      human: new Crowd(scene, humanParts(), 260),
+      human: new Crowd(scene, humanParts(), 260, { smooth: true }),
       deer: new Crowd(scene, quadrupedParts({ antlers: 'deer' }), 60),
       elk: new Crowd(scene, quadrupedParts({ bodyL: 1.5, bodyH: 0.7, bodyW: 0.5, legH: 1.0, neckL: 0.65, neckW: 0.28, headL: 0.52, headH: 0.26, headW: 0.24, antlers: 'elk' }), 24),
       dog: new Crowd(scene, quadrupedParts({ bodyL: 0.7, bodyH: 0.3, bodyW: 0.26, legH: 0.36, legW: 0.08, neckL: 0.25, neckW: 0.15, headL: 0.3, headH: 0.17, headW: 0.16, tailL: 0.35 }), 40),
@@ -177,12 +219,39 @@ export class Life {
       legL: pick(TROUSERS, r), shinL: pick(BOOTS, r), skirt: female ? pick(TUNIC, r) : tunic,
     };
     col.legR = col.legL; col.shinR = col.shinL;
+    Object.assign(col, { helm: '#9aa1a8', sword: '#c9ced4', shield: pick(SHIELD, r), bow: '#6a4a2a', quiver: '#5a3e28', rod: '#7a5a3a' });
+    if (role === 'knight') {
+      const tabard = pick(SHIELD, r);
+      Object.assign(col, { torso: '#7c838c', armL: '#7c838c', armR: '#7c838c', foreL: '#6a7078', foreR: '#6a7078', handL: '#4a3a2c', handR: '#4a3a2c', mantle: tabard, cloak: tabard, skirt: '#6a7078', legL: '#5a5f66', legR: '#5a5f66', pelvis: '#3a2a1e' });
+    } else if (role === 'archer') {
+      const green = pick(['#3e4a32', '#4a4a30', '#34402e'], r);
+      Object.assign(col, { torso: '#6a5038', armL: green, armR: green, foreL: '#5a4230', foreR: '#5a4230', mantle: green, hood: green, cloak: green });
+    }
     a.colors = parts.map((p) => C(col[p.name] || '#888'));
-    a.female = female;
-    a.name = female ? pick(NAMES_F, r) : pick(NAMES_M, r);
+    a.female = role === 'knight' ? r() < 0.25 : female;
+    a.name = a.female ? pick(NAMES_F, r) : pick(NAMES_M, r);
+    for (const e of EQUIPMENT) a.hidden.add(e);
+    if (role === 'knight') {
+      for (const e of ['helm', 'sword', 'shield']) a.hidden.delete(e);
+      for (const e of ['hair', 'hood', 'beard', 'tool']) a.hidden.add(e);
+      if (r() < 0.5) a.hidden.add('cloak');
+      a.hidden.add('skirt');
+      a.role = role;
+      a.size = 1.02 + r() * 0.1;
+      return;
+    }
+    if (role === 'archer') {
+      for (const e of ['bow', 'quiver']) a.hidden.delete(e);
+      for (const e of ['hair', 'skirt', 'tool']) a.hidden.add(e);
+      if (r() < 0.5) a.hidden.add('beard');
+      a.role = role;
+      a.size = 0.96 + r() * 0.1;
+      return;
+    }
+    if (role === 'fisher') a.hidden.delete('rod');
     if (!female || r() < 0.3) a.hidden.add('skirt');
     if (female || r() < 0.35) a.hidden.add('beard');
-    if (r() < 0.35) a.hidden.add('hair'); else a.hidden.add('hood');
+    if (r() < 0.35 || role === 'fisher') a.hidden.add('hair'); else a.hidden.add('hood');
     if (r() < 0.4) a.hidden.add('cloak');
     if (role !== 'woodcutter') a.hidden.add('tool');
     a.role = role;
@@ -271,6 +340,30 @@ export class Life {
           a.street = 'the playground';
         }
       }
+    }
+
+    // Knights and archers patrol the lanes, day and night.
+    const nodes = this.graph.nodes.filter((n, i) => this.graph.comp[i] === this.graph.mainComp && this.world.insideBoundary(n.x, n.y));
+    for (let i = 0; i < 30 && nodes.length; i++) {
+      const n = nodes[Math.floor(r() * nodes.length)];
+      const role = i % 5 < 3 ? 'knight' : 'archer';
+      const a = this.newAgent('human', n.x, n.y, { behavior: 'guard', lateral: (r() - 0.5) * 2 });
+      this.dress(a, r, role);
+      a.street = street(n.x, n.y);
+      a.speedBase = role === 'knight' ? 1.05 + r() * 0.15 : 1.3 + r() * 0.2;
+      a.at = [n.x, n.y];
+      this.planPatrol(a);
+      if (a.path) a.pathT = r() * a.pathLen;
+    }
+
+    // Ice fishers on the frozen ponds (they head home at night).
+    for (const s of spots) {
+      if (s.type !== 'fishing' || r() < 0.25) continue;
+      const a = this.newAgent('human', s.p[0], s.p[1], { behavior: 'fisher', spot: s });
+      this.dress(a, r, 'fisher');
+      a.yaw = Math.atan2(s.hole[0] - s.p[0], -(s.hole[1] - s.p[1]));
+      a.state = 'sit';
+      a.street = s.kind === 'pool' ? 'the frozen pool' : 'the pond';
     }
 
     // Chickens, goats and horses in yards
@@ -417,6 +510,27 @@ export class Life {
     a.dest = dest;
   }
 
+  /** A guard's next leg: from where they stand to a street corner a few hundred metres off. */
+  planPatrol(a) {
+    const r = this.rand;
+    const g = this.graph;
+    const n0 = g.nearest(a.at[0], a.at[1]);
+    if (n0 < 0) { a.path = null; return; }
+    let route = null;
+    for (let i = 0; i < 6 && !route; i++) {
+      const n1 = g.nearest(a.at[0] + (r() - 0.5) * 700, a.at[1] + (r() - 0.5) * 700);
+      if (n1 >= 0 && n1 !== n0) route = g.route(n0, n1);
+    }
+    if (!route || route.length < 2) { a.path = null; return; }
+    a.path = route;
+    a.segLen = [];
+    let total = 0;
+    for (let i = 0; i < route.length - 1; i++) { const l = Math.hypot(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]) || 0.01; a.segLen.push(l); total += l; }
+    a.pathLen = total;
+    a.pathT = 0; a.seg = 0; a.segStart = 0;
+    a.state = 'walk';
+  }
+
   pointOnPath(a, t) {
     // Advance a.seg forward (paths are walked in order)
     if (t < a.segStart) { a.seg = 0; a.segStart = 0; }
@@ -509,6 +623,33 @@ export class Life {
           if (a.dest?.spot?.face !== undefined && a.dest.spot.type === 'market') a.yaw = turnToward(a.yaw, Math.atan2(-Math.cos(a.dest.spot.face), Math.sin(a.dest.spot.face)), dt);
           if (a.timer <= 0) { a.atHome = false; this.planTrip(a); a.state = a.path ? 'walk' : 'linger'; a.timer = 20; }
         }
+        return;
+      }
+      case 'guard': {
+        if (a.state === 'walk' && a.path) {
+          a.pathT += dt * a.speedBase;
+          const [x, y, dx, dy] = this.pointOnPath(a, Math.min(a.pathT, a.pathLen));
+          a.pos.x = x; a.pos.z = -y;
+          this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.025);
+          a.yaw = turnToward(a.yaw, Math.atan2(dx, -dy), dt * 5);
+          a.phase += dt * a.speedBase * 3.2;
+          humanWalk(pose, a.phase, 0.9);
+          if (a.role === 'knight') { pose.armL = [-0.35, 0, 0.12]; pose.foreL = [-1.1, 0, 0]; } // shield up
+          if (a.pathT >= a.pathLen) { a.at = [x, y]; a.state = 'watch'; a.timer = 6 + this.rand() * 14; }
+        } else {
+          a.timer -= dt;
+          this.setGround(a);
+          humanIdle(pose, t, a.seed);
+          if (a.role === 'archer' && (t + a.seed) % 10 < 4) archerDraw(pose, t + a.seed);
+          if (a.timer <= 0) { a.at = [a.pos.x, -a.pos.z]; this.planPatrol(a); if (!a.path) a.timer = 10; }
+        }
+        return;
+      }
+      case 'fisher': {
+        if (night) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        a.pos.y = a.spot.level + 0.54 - 0.95 * a.size; // on the stool
+        humanFish(pose, t, a.seed);
         return;
       }
       case 'woodcutter':
@@ -700,7 +841,7 @@ export class Life {
   }
 
   roleLabel(a) {
-    return { woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager' }[a.role] || 'Villager';
+    return { woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher' }[a.role] || 'Villager';
   }
 
   firesNear(x, z, r) {

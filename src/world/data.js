@@ -67,8 +67,8 @@ export class WorldData {
     this.maxX = t.minX + (t.cols - 1) * t.step;
     this.maxY = t.minY + (t.rows - 1) * t.step;
     this.boundary = layout.boundary;
-    this.flats = []; // areas flattened for buildings: {cx, cy, r, h}
     this.buildIndexes();
+    this.frozen = this.flattenWater();
   }
 
   // ---------- terrain ----------
@@ -91,6 +91,39 @@ export class WorldData {
   /** Ground height at a scene position (X, Z). */
   groundAt(X, Z) {
     return this.rawHeight(X, -Z);
+  }
+
+  /**
+   * Ponds and pools freeze flat: every grid point inside one is set to the
+   * lowest height found along its shore. Returns the frozen polygons with
+   * their ice level, for the ice-fishing camps.
+   */
+  flattenWater() {
+    const L = this.layout, t = this.t;
+    const polys = [
+      ...(L.water || []).filter((w) => w.pts.length >= 3).map((w) => ({ kind: 'pond', pts: w.pts })),
+      ...(L.areas || []).filter((a) => a.k === 'swimming_pool' && a.pts.length >= 3).map((a) => ({ kind: 'pool', pts: a.pts })),
+    ];
+    for (const poly of polys) {
+      let level = Infinity;
+      const pts = poly.pts;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / t.step));
+        for (let k = 0; k < n; k++) level = Math.min(level, this.rawHeight(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n));
+      }
+      if (poly.kind === 'pool') level -= 0.4; // a sunken pool
+      poly.level = level;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const i0 = Math.max(0, Math.floor((x0 - t.minX) / t.step)), i1 = Math.min(t.cols - 1, Math.ceil((x1 - t.minX) / t.step));
+      const j0 = Math.max(0, Math.floor((y0 - t.minY) / t.step)), j1 = Math.min(t.rows - 1, Math.ceil((y1 - t.minY) / t.step));
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          if (pointInPoly(t.minX + i * t.step, t.minY + j * t.step, pts)) this.heights[j * t.cols + i] = level;
+        }
+    }
+    return polys;
   }
 
   // ---------- boundary ----------

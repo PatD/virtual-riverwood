@@ -14,14 +14,15 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 | --- | --- |
 | W A S D / arrows | Walk |
 | Shift | Run |
+| Space | Jump |
 | Mouse | Look around |
-| E | Greet the villager you're facing |
+| E | Greet the villager you're facing, or go through the door you're facing |
 | M | Map (click a waystone, or press 1 to 8, to travel) |
 | T | Pass an hour |
 | V | Sound on/off |
 | Esc | Close the map, or pause |
 
-This is built for desktop browsers.
+On phones and tablets, the left thumb is a joystick (push it to the rim to run) and dragging anywhere on the right looks around. Buttons for Jump and Map sit at the bottom right, and a Use button appears with what it will do (Greet, Enter, Travel, Leave). Phones get a lighter renderer: no shadows, a lower pixel ratio and a shorter draw distance.
 
 ## Run it locally
 
@@ -44,6 +45,14 @@ GitHub Actions runs the tests and a production build on every push and pull requ
 Eight carved waystones stand at street corners, chosen from the real intersections so they're spread evenly across the village. Walk up to one and press E, or press M anywhere, to open the map. Click a stone, or press its number, and a snow-blind whiteout carries you there.
 
 The minimap in the bottom-right corner turns with you, so the way you're facing is always up. North rides around its rim, and waystones beyond its edge are pinned to the rim in their direction.
+
+## Going indoors
+
+Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. A strip of shops becomes one long hall with a carved sign and a keeper for each business. The schools are great halls. The mapping lives in `src/world/businesses.js`.
+
+## People and ice fishing
+
+Villagers are built from rounded, smooth-shaded parts. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
 
 ## Hills
 
@@ -83,6 +92,7 @@ src/
   ui/
     hud.js           compass, street names, prompts, clock, minimap, map, whiteout
     mapart.js        shared map drawing: roads, homes, water, waystone glyphs
+    touch.js         joystick, look-drag and buttons for phones and tablets
   audio.js           synthesised wind, footsteps, fire and music (Web Audio)
   weather.js         live conditions from Open-Meteo, cached for offline visits
   world/
@@ -97,6 +107,10 @@ src/
     props.js         woodpiles, barrels, carts, fences, stalls, wells, lanterns
     commons.js       market in the plaza, campfires and wells on the commons
     waystones.js     picks eight evenly spread intersections and carves the stones
+    icefishing.js    fishing holes and camps on the frozen ponds and pools
+    businesses.js    real business listings mapped to village trades
+    doors.js         which door you're at and who lives or trades behind it
+    interiors.js     builds the room behind a door, with its furniture and people
     vegetation.js    snowy pines (instanced) and boulders
     effects.js       chimney smoke, flames, nearby fire and lantern lights
     collision.js     spatial hash for walls, props and trunks
@@ -104,7 +118,7 @@ src/
     rig.js           instanced, articulated low-poly bodies (people and animals)
     roads.js         walkable graph of the real streets, with A* routing
     life.js          villagers' routines, animals' behaviour, greetings
-test/                Vitest unit tests (terrain, boundary, routing, collision, weather, waystones, keys)
+test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, touch)
 ```
 
 ## Art direction

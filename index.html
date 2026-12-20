@@ -2,7 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>Riverwood, a winter walk</title>
     <meta name="description" content="A first-person winter walk through Riverwood in Clayton, North Carolina, reimagined as a snowbound Nordic village." />
     <meta name="theme-color" content="#1a1d22" />
@@ -28,6 +30,17 @@
     <canvas id="map" hidden aria-label="Map of Riverwood with waystones"></canvas>
     <div id="travel" hidden><p></p></div>
 
+    <div id="touch" hidden>
+      <div class="stick-zone"></div>
+      <div class="look-zone"></div>
+      <div class="stick"><div class="knob"></div></div>
+      <div class="buttons">
+        <button type="button" data-act="use" hidden>Use</button>
+        <button type="button" data-act="jump">Jump</button>
+        <button type="button" data-act="map">Map</button>
+      </div>
+    </div>
+
     <div id="title">
       <div class="title-inner">
         <p class="eyebrow">Clayton, North Carolina</p>
@@ -38,11 +51,18 @@
         <button id="enter" disabled>Enter the village</button>
         <p id="weather-note" class="note"></p>
         <p id="offline-note" class="note"></p>
-        <dl class="controls">
+        <dl class="controls touch-only">
+          <div><dt>Left thumb</dt><dd>Walk (push far to run)</dd></div>
+          <div><dt>Right thumb</dt><dd>Look around</dd></div>
+          <div><dt>Use</dt><dd>Greet, enter, travel</dd></div>
+          <div><dt>Map</dt><dd>Map and travel</dd></div>
+        </dl>
+        <dl class="controls desk-only">
           <div><dt>W A S D</dt><dd>Walk</dd></div>
           <div><dt>Shift</dt><dd>Run</dd></div>
+          <div><dt>Space</dt><dd>Jump</dd></div>
           <div><dt>Mouse</dt><dd>Look around</dd></div>
-          <div><dt>E</dt><dd>Greet someone</dd></div>
+          <div><dt>E</dt><dd>Greet, enter a door</dd></div>
           <div><dt>M</dt><dd>Map and travel</dd></div>
           <div><dt>T</dt><dd>Pass the time</dd></div>
           <div><dt>V</dt><dd>Sound on/off</dd></div>

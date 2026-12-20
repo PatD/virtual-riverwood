@@ -94,16 +94,11 @@ export class HUD {
       it.el.style.left = `${W / 2 + (rel / 80) * (W / 2)}px`;
     }
 
-    const st = this.world.nearestStreet(px, py, 30);
-    const name = st?.n || null;
-    if (name !== this.lastStreet) {
-      this.lastStreet = name;
-      if (name) {
-        this.location.innerHTML = '';
-        this.location.append(name, Object.assign(document.createElement('small'), { textContent: 'Riverwood' }));
-        this.location.classList.add('show');
-        clearTimeout(this.locTimeout);
-        this.locTimeout = setTimeout(() => this.location.classList.remove('show'), 4500);
+    if (!this.indoors) {
+      const name = this.world.nearestStreet(px, py, 30)?.n || null;
+      if (name !== this.lastStreet) {
+        this.lastStreet = name;
+        if (name) this.showPlace(name, 'Riverwood');
       }
     }
 
@@ -117,8 +112,26 @@ export class HUD {
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) this.toast.classList.remove('show');
   }
 
+  /** Fade in a place name in the corner for a few seconds. */
+  showPlace(name, sub) {
+    this.location.innerHTML = '';
+    this.location.append(name, Object.assign(document.createElement('small'), { textContent: sub }));
+    this.location.classList.add('show');
+    clearTimeout(this.locTimeout);
+    this.locTimeout = setTimeout(() => this.location.classList.remove('show'), 4500);
+  }
+
+  /** Inside a building: no compass or minimap, and the room's name in the corner. */
+  setIndoors(title, sub) {
+    this.indoors = !!title;
+    this.root.classList.toggle('indoors', this.indoors);
+    if (title) this.showPlace(title, sub);
+    else this.lastStreet = null; // announce the street again on the way out
+  }
+
   /** Show who or what you're facing, and what E will do. */
   setPrompt(title, subtitle, action) {
+    this.onAction?.(title ? action : null);
     if (!title) { this.prompt.classList.remove('show'); return; }
     this.prompt.innerHTML = '';
     const b = document.createElement('b');
@@ -127,7 +140,8 @@ export class HUD {
     sub.textContent = subtitle;
     const act = document.createElement('span');
     act.className = 'act';
-    act.append(Object.assign(document.createElement('kbd'), { textContent: 'E' }), action);
+    if (this.touch) act.hidden = true; // the Use button carries the action on touch screens
+    else act.append(Object.assign(document.createElement('kbd'), { textContent: 'E' }), action);
     this.prompt.append(b, sub, act);
     this.prompt.classList.add('show');
   }
@@ -271,7 +285,7 @@ export class HUD {
     g.fillText('Riverwood', W / 2, 46);
     g.font = 'italic 16px Alegreya, serif';
     g.fillStyle = 'rgba(50,35,20,0.75)';
-    g.fillText('Click a waystone, or press its number, to travel there', W / 2, 70);
+    g.fillText(this.touch ? 'Tap a waystone to travel there' : 'Click a waystone, or press its number, to travel there', W / 2, 70);
 
     this.stoneScreen = this.waystones.map((w) => [X(w.stone[0]), Y(w.stone[1])]);
     this.waystones.forEach((w, i) => {
@@ -293,15 +307,16 @@ export class HUD {
     }
     drawPlayer(g, X(player.pos.x), Y(-player.pos.z), -player.yaw);
     g.font = 'italic 14px Alegreya, serif'; g.textAlign = 'left'; g.fillStyle = 'rgba(50,35,20,0.8)';
-    g.fillText('M or Esc to close', 20, H - 20);
+    g.fillText(this.touch ? 'Tap Map again to close' : 'M or Esc to close', 20, H - 20);
   }
 
   // ---------------------------------------------------------------- travel
   /** Snow-blind whiteout while the player is moved. Resolves once you can see again. */
-  async whiteout(midway, caption) {
+  async whiteout(midway, caption, { dark = false } = {}) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const v = this.travelVeil;
     v.querySelector('p').textContent = caption;
+    v.classList.toggle('dark', dark);
     v.hidden = false;
     if (reduce) { midway(); await wait(900); v.hidden = true; return; }
     v.classList.remove('clear');
