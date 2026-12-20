@@ -49,17 +49,31 @@ export function choppingBlock(kit, m) {
   kit.cylinder('wood', 0.09, 0.09, 0.45, 5, M(m, -0.5, 0.09, 0.5, -0.4, Math.PI / 2), '#c4ab88');
 }
 
-export function fence(kit, m, len, rand) {
-  // Split-rail fence along local +X.
+/** Height of the ground under local point (x, z) of frame m, relative to m's origin. */
+export function groundOffset(m, groundAt, x, z = 0) {
+  if (!groundAt) return 0;
+  const p = new THREE.Vector3(x, 0, z).applyMatrix4(m);
+  return groundAt(p.x, p.z) - p.y;
+}
+
+export function fence(kit, m, len, rand, groundAt = null) {
+  // Split-rail fence along local +X. Each post is set into the ground where it
+  // stands, and the rails follow the slope between posts.
   const n = Math.max(1, Math.round(len / 2.4));
+  const posts = [];
   for (let i = 0; i <= n; i++) {
-    const x = -len / 2 + (len * i) / n;
-    kit.box('wood', 0.14, 1.2, 0.14, M(m, x, 0.6, 0, rand() * 0.3), '#7d6a58');
-    kit.box('snow', 0.16, 0.08, 0.16, M(m, x, 1.24, 0), SNOW);
+    const x = -len / 2 + (len * i) / n, y = groundOffset(m, groundAt, x);
+    posts.push([x, y]);
+    kit.box('wood', 0.14, 1.8, 0.14, M(m, x, y + 0.3, 0, rand() * 0.3), '#7d6a58');
+    kit.box('snow', 0.16, 0.08, 0.16, M(m, x, y + 1.24, 0), SNOW);
   }
-  for (const y of [0.5, 0.95]) {
-    kit.box('wood', len, 0.1, 0.08, M(m, 0, y, 0), '#8c7864');
-    kit.box('snow', len, 0.04, 0.09, M(m, 0, y + 0.07, 0), SNOW);
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = posts[i], [x1, y1] = posts[i + 1];
+    const L = Math.hypot(x1 - x0, y1 - y0), roll = Math.atan2(y1 - y0, x1 - x0);
+    for (const h of [0.5, 0.95]) {
+      kit.box('wood', L, 0.1, 0.08, M(m, (x0 + x1) / 2, (y0 + y1) / 2 + h, 0, 0, 0, roll), '#8c7864');
+      kit.box('snow', L, 0.04, 0.09, M(m, (x0 + x1) / 2, (y0 + y1) / 2 + h + 0.07, 0, 0, 0, roll), SNOW);
+    }
   }
 }
 
@@ -75,7 +89,7 @@ export function cart(kit, m, rand) {
 }
 
 export function lanternPost(kit, m) {
-  kit.box('wood', 0.16, 2.6, 0.16, M(m, 0, 1.3, 0), '#5e4c3c');
+  kit.box('wood', 0.16, 3.4, 0.16, M(m, 0, 0.9, 0), '#5e4c3c'); // set 0.8 m into the ground
   kit.box('wood', 0.7, 0.1, 0.1, M(m, 0.3, 2.5, 0), '#5e4c3c');
   kit.box('iron', 0.26, 0.36, 0.26, M(m, 0.55, 2.2, 0), '#2e2e2e');
   kit.box('glow', 0.18, 0.26, 0.28, M(m, 0.55, 2.2, 0), '#ffb35c');
@@ -116,7 +130,7 @@ export function campfire(kit, m, rand) {
 
 export function stall(kit, m, rand, cloth) {
   // A market stall: counter, four posts, a striped cloth awning dusted in snow.
-  for (const [x, z] of [[-1.4, -0.9], [1.4, -0.9], [-1.4, 0.9], [1.4, 0.9]]) kit.box('wood', 0.14, 2.4, 0.14, M(m, x, 1.2, z), '#6e5a48');
+  for (const [x, z] of [[-1.4, -0.9], [1.4, -0.9], [-1.4, 0.9], [1.4, 0.9]]) kit.box('wood', 0.14, 3.2, 0.14, M(m, x, 0.8, z), '#6e5a48');
   kit.box('plank', 3.0, 0.9, 0.7, M(m, 0, 0.45, 0.75), '#93795c');
   kit.box('cloth', 3.3, 0.06, 2.3, M(m, 0, 2.45, 0, 0, -0.18), cloth);
   kit.box('snow', 3.1, 0.06, 2.0, M(m, 0, 2.5, 0, 0, -0.18), SNOW);
@@ -132,7 +146,7 @@ export function stall(kit, m, rand, cloth) {
 export function well(kit, m) {
   kit.cylinder('stone', 0.95, 1.0, 0.9, 12, m, '#a7a39b', { caps: false });
   kit.cylinder('plain', 0.8, 0.8, 0.05, 12, M(m, 0, 0.5, 0), '#2a3440');
-  for (const x of [-0.9, 0.9]) kit.box('wood', 0.16, 2.2, 0.16, M(m, x, 1.1, 0), '#6a5644');
+  for (const x of [-0.9, 0.9]) kit.box('wood', 0.16, 2.9, 0.16, M(m, x, 0.75, 0), '#6a5644');
   kit.box('wood', 2.0, 0.14, 0.14, M(m, 0, 2.1, 0), '#6a5644');
   kit.box('shingle', 2.4, 0.08, 1.2, M(m, 0, 2.45, 0.4, 0, 0.6), '#6a5a4a');
   kit.box('shingle', 2.4, 0.08, 1.2, M(m, 0, 2.45, -0.4, 0, -0.6), '#6a5a4a');
@@ -141,19 +155,19 @@ export function well(kit, m) {
 }
 
 export function bannerPole(kit, m, color) {
-  kit.box('wood', 0.18, 5.5, 0.18, M(m, 0, 2.75, 0), '#5a4838');
+  kit.box('wood', 0.18, 6.3, 0.18, M(m, 0, 2.35, 0), '#5a4838');
   kit.box('wood', 1.3, 0.1, 0.1, M(m, 0.55, 5.3, 0), '#5a4838');
   kit.box('cloth', 1.0, 2.4, 0.03, M(m, 0.6, 4.05, 0), color);
 }
 
 export function archeryTarget(kit, m) {
-  for (const x of [-0.5, 0.5]) kit.box('wood', 0.1, 1.6, 0.1, M(m, x, 0.8, -0.3, 0, 0.3), '#6a5644');
+  for (const x of [-0.5, 0.5]) kit.box('wood', 0.1, 2.2, 0.1, M(m, x, 0.55, -0.22, 0, 0.3), '#6a5644');
   kit.cylinder('thatch', 0.6, 0.6, 0.3, 14, M(m, 0, 1.2, 0, 0, Math.PI / 2 - 0.2), '#d4bd88');
   kit.cylinder('plain', 0.25, 0.25, 0.02, 12, M(m, 0, 1.2, 0, 0, Math.PI / 2 - 0.2).multiply(mat4(0, 0.31, 0)), '#9a2a20');
 }
 
 export function bench(kit, m) {
   kit.box('plank', 1.8, 0.08, 0.4, M(m, 0, 0.45, 0), '#8a7258');
-  for (const x of [-0.75, 0.75]) kit.box('plank', 0.08, 0.45, 0.35, M(m, x, 0.22, 0), '#6e5a48');
+  for (const x of [-0.75, 0.75]) kit.box('plank', 0.08, 0.85, 0.35, M(m, x, 0.02, 0), '#6e5a48');
   kit.box('snow', 1.7, 0.05, 0.36, M(m, 0, 0.51, 0), SNOW);
 }

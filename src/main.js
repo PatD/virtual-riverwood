@@ -18,6 +18,7 @@ import { Controls } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
 import { chooseHoles, buildIceFishing } from './world/icefishing.js';
 import { Doors } from './world/doors.js';
+import { buildCobbles } from './world/cobbles.js';
 import { Interiors } from './world/interiors.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Soundscape } from './audio.js';
@@ -98,6 +99,7 @@ async function init() {
 
   await step(0.78, 'Letting the snow settle…');
   scene.add(buildTerrain(world, ground.texture()));
+  scene.add(buildCobbles(world, village.homes));
   const atmosphere = new Atmosphere(scene, renderer);
   let weather = null;
   weatherPromise.then((w) => {
@@ -133,6 +135,9 @@ async function init() {
   const fire = commons.spots.find((s) => s.type === 'fire') || { p: [0, 0] };
   const start = [fire.p[0] - 9, fire.p[1] - 6];
   player.placeAt(start[0], start[1], Math.atan2(-(fire.p[0] - start[0]), (fire.p[1] - start[1])));
+  // Point the camera there now, so the title screen shows the village from the
+  // ground rather than from the origin, under the hills.
+  player.update(1e-4);
 
   // Distance-cull merged chunks and tree instances
   const cullables = [];

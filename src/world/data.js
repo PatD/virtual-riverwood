@@ -7,7 +7,10 @@
 const base = import.meta.env.BASE_URL;
 
 /** Riverwood is gentle Piedmont country; we exaggerate it so walks have some up and down. */
-export const TERRAIN = { exaggeration: 2.2, hills: 7 };
+export const TERRAIN = { exaggeration: 1.76, hills: 5.6 };
+
+/** The terrain mesh uses every Nth height sample; heightAt follows the same triangles. */
+export const SURFACE_STEP = 2;
 
 /**
  * Smooth, deterministic rolling hills in the range 0..1, a few hundred metres
@@ -83,14 +86,26 @@ export class WorldData {
     return (a * (1 - ax) + b * ax) * (1 - ay) + (d * (1 - ax) + e * ax) * ay;
   }
 
-  /** Ground height at layout point (x = east, y = north). */
+  /**
+   * Ground height at layout point (x = east, y = north), on exactly the
+   * triangles the terrain mesh draws, so posts, roads and feet meet the snow.
+   */
   heightAt(x, y) {
-    return this.rawHeight(x, y);
+    const t = this.t, S = SURFACE_STEP, step = t.step * S;
+    const cols = Math.floor((t.cols - 1) / S), rows = Math.floor((t.rows - 1) / S);
+    const fx = Math.min(Math.max((x - t.minX) / step, 0), cols - 1e-4);
+    const fy = Math.min(Math.max((y - t.minY) / step, 0), rows - 1e-4);
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+    const h = this.heights, c = t.cols;
+    const at = (ii, jj) => h[jj * S * c + ii * S];
+    const a = at(i, j), b = at(i + 1, j), cc = at(i, j + 1), d = at(i + 1, j + 1);
+    // Same split as the mesh: triangles (a, b, c) and (b, d, c).
+    return u + v <= 1 ? a + u * (b - a) + v * (cc - a) : d + (1 - u) * (cc - d) + (1 - v) * (b - d);
   }
 
   /** Ground height at a scene position (X, Z). */
   groundAt(X, Z) {
-    return this.rawHeight(X, -Z);
+    return this.heightAt(X, -Z);
   }
 
   /**

@@ -18,11 +18,22 @@ const PITCH = (50 * Math.PI) / 180;
 
 const M = (parent, x, y, z, yaw = 0, pitch = 0, roll = 0) => parent.clone().multiply(mat4(x, y, z, yaw, pitch, roll));
 
+/** Houses are built 5% smaller than their real footprint so neighbours have more room between them. */
+export const HOUSE_SCALE = 0.95;
+
+export function footprint(b) {
+  const area = b.area || b.w * b.d;
+  const big = area > 420 || b.building === 'school' || b.building === 'apartments';
+  const k = big ? 1 : HOUSE_SCALE;
+  return [Math.max(b.w * k, 3), Math.max(b.d * k, 2.5)];
+}
+
 export class Village {
   constructor(world, ground, materials) {
     this.world = world;
     this.ground = ground;
     this.materials = materials;
+    this.groundAt = (X, Z) => this.world.groundAt(X, Z);
     this.kits = new Map(); // chunk key -> MeshKit
     this.colliders = []; // {x, z, hx, hz, yaw} in scene coords (OBB)
     this.circles = []; // small round obstacles {x, z, r}
@@ -65,7 +76,7 @@ export class Village {
     const bs = this.world.layout.buildings;
     // Reserve every footprint first, so yard props can check against all houses
     // with a single read of the mask.
-    for (const b of bs) this.ground.block(this.obbPts(b.c[0], b.c[1], Math.max(b.w, 3) + 1, Math.max(b.d, 2.5) + 1, b.a));
+    for (const b of bs) { const [w, d] = footprint(b); this.ground.block(this.obbPts(b.c[0], b.c[1], w + 1, d + 1, b.a)); }
     for (const b of bs) {
       try { this.buildOne(b); } catch (e) { console.warn('building failed', b.id, e); }
     }
@@ -78,8 +89,8 @@ export class Village {
     const rand = mulberry32(b.id % 2147483647);
     const [cx, cy] = b.c;
     const a = b.a;
-    const w = Math.max(b.w, 3), d = Math.max(b.d, 2.5);
-    const area = b.area || w * d;
+    const [w, d] = footprint(b);
+    const area = b.area || b.w * b.d;
     const ca = Math.cos(a), sa = Math.sin(a);
     // Corner ground heights (layout coords)
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
@@ -261,9 +272,15 @@ export class Village {
     kit.box('wood', 0.22, dh + 0.2, 0.22, M(f, dw / 2 + 0.1, (dh + 0.2) / 2, 0.08), '#5a4636');
     kit.box('wood', dw + 0.7, 0.26, 0.26, M(f, 0, dh + 0.2, 0.1), '#5a4636');
     kit.box('iron', 0.08, 0.08, 0.08, M(f, dw * 0.3, dh * 0.5, 0.15), '#2a2a2a');
-    // Steps down from the plinth
-    kit.box('stone', dw + 0.8, 0.25, 0.6, M(f, 0, -0.15, 0.45), '#9a958c');
-    kit.box('stone', dw + 1.0, 0.25, 0.6, M(f, 0, -0.4, 0.9), '#9a958c');
+    // Steps down from the plinth, as many as it takes to reach the ground.
+    for (let i = 0; i < 8; i++) {
+      const y = -0.15 - i * 0.25, z = 0.45 + i * 0.45;
+      const drop = -P.groundOffset(f, this.groundAt, 0, z) + y; // step top above the ground
+      const last = drop < 0.3 || i === 7;
+      const h = last ? Math.max(0.25, drop + 0.6) : 0.25;
+      kit.box('stone', dw + 0.8 + i * 0.1, h, 0.6, M(f, 0, y + 0.125 - h, z), '#9a958c');
+      if (last) break;
+    }
     // Little porch roof over the door
     if (kind !== 'shed') {
       const pr = M(f, 0, dh + 0.55, 0.65, 0, 0.45);
@@ -304,7 +321,9 @@ export class Village {
       const n = Math.max(2, Math.floor(w / 4));
       for (let i = 0; i <= n; i++) {
         const x = -w / 2 + (w * i) / n;
-        kit.box('wood', 0.4, wallTop - wallBase - 0.6, 0.4, M(root, x, wallBase + (wallTop - wallBase - 0.6) / 2, s * (d / 2 + 2.2)), '#5e4c3c');
+        // From the ground where it stands (set into it) up to the porch roof.
+        const foot = P.groundOffset(root, this.groundAt, x, s * (d / 2 + 2.2)) - 0.5, top = wallTop - 0.6;
+        kit.box('wood', 0.4, top - foot, 0.4, M(root, x, (top + foot) / 2, s * (d / 2 + 2.2)), '#5e4c3c');
       }
       const pr = M(root, 0, wallTop - 0.4, s * (d / 2 + 1.4), 0, s * 0.35);
       kit.box('shingle', w + 1.0, 0.18, 3.4, pr, '#6a5848');
@@ -320,9 +339,9 @@ export class Village {
     }
     // Braziers by the door sides
     for (const s of [1, -1]) {
-      const m = M(root, s * (w / 2 + 2.5), wallBase - 0.4, d / 2 + 3.5);
+      const m = M(root, s * (w / 2 + 2.5), P.groundOffset(root, this.groundAt, s * (w / 2 + 2.5), d / 2 + 3.5), d / 2 + 3.5);
       kit.cylinder('iron', 0.45, 0.25, 0.5, 8, M(m, 0, 0.9, 0), '#2e2e2e');
-      kit.box('iron', 0.1, 0.9, 0.1, M(m, 0, 0.45, 0), '#2e2e2e');
+      kit.box('iron', 0.1, 1.4, 0.1, M(m, 0, 0.2, 0), '#2e2e2e');
       kit.box('glow', 0.6, 0.15, 0.6, M(m, 0, 1.4, 0), '#ff9a40');
       this.fires.push(new THREE.Vector3(0, 1.5, 0).applyMatrix4(m));
     }
@@ -372,7 +391,7 @@ export class Village {
       // A garden fence behind the house
       const s = pickSide(), span = s.axis === 'z' ? w : d;
       const { m, lay } = sideFrame(s, 0, 5.5 + rand() * 2);
-      if (ok(lay)) P.fence(kit, m, span + 2, rand);
+      if (ok(lay)) P.fence(kit, m, span + 2, rand, this.groundAt);
     }
     if (rand() < 0.08) {
       const s = pickSide();
