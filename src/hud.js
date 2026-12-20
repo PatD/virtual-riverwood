@@ -63,7 +63,7 @@ export class HUD {
   show() { this.root.hidden = false; }
   hide() { this.root.hidden = true; }
 
-  update(dt, player, hour) {
+  update(dt, player, hour, weather) {
     const heading = ((-player.yaw * 180) / Math.PI) % 360;
     const W = this.strip.parentElement.clientWidth;
     const px = player.pos.x, py = -player.pos.z;
@@ -97,7 +97,7 @@ export class HUD {
     const h = Math.floor(hour), m = Math.floor((hour - h) * 60);
     const ampm = h >= 12 ? 'PM' : 'AM';
     const words = hour < 5 || hour >= 20 ? 'Night' : hour < 8 ? 'Dawn' : hour < 12 ? 'Morning' : hour < 16 ? 'Afternoon' : hour < 18 ? 'Dusk' : 'Evening';
-    this.clock.textContent = `${words} · ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${ampm}`;
+    this.clock.textContent = `${words} · ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${ampm}` + (weather ? ` · ${weather.label}${weather.temp ? ' ' + weather.temp : ''}` : '');
 
     if (this.speechTimer > 0 && (this.speechTimer -= dt) <= 0) this.speech.classList.remove('show');
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) this.toast.classList.remove('show');

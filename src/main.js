@@ -15,6 +15,8 @@ import { Life } from './life/life.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Soundscape } from './audio.js';
+import { getWeather, describe } from './weather.js';
+import { registerSW } from 'virtual:pwa-register';
 
 const $ = (id) => document.getElementById(id);
 const bar = $('loading-bar'), text = $('loading-text'), enter = $('enter'), title = $('title');
@@ -45,7 +47,18 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// Offline support: the service worker caches the whole site after the first visit.
+const offlineNote = $('offline-note');
+registerSW({
+  immediate: true,
+  onOfflineReady() { offlineNote.textContent = 'Saved for offline play. Riverwood will load without a connection next time.'; },
+});
+if (!navigator.onLine) offlineNote.textContent = 'Playing offline.';
+else if (navigator.serviceWorker?.controller) offlineNote.textContent = 'Available offline on this device.';
+
 async function init() {
+  // Ask for the weather straight away; it arrives while the village is built.
+  const weatherPromise = getWeather();
   await step(0.05, 'Reading the old maps…');
   const world = await loadWorldData((f) => (bar.style.width = `${f * 100}%`));
 
@@ -68,6 +81,17 @@ async function init() {
   await step(0.78, 'Letting the snow settle…');
   scene.add(buildTerrain(world, ground.texture()));
   const atmosphere = new Atmosphere(scene, renderer);
+  let weather = null;
+  weatherPromise.then((w) => {
+    weather = w;
+    if (w) {
+      atmosphere.setWeather(w);
+      // Start already looking like the real sky rather than easing into it.
+      Object.assign(atmosphere.weather, { clouds: w.clouds, snow: w.snow, fog: w.fog, windSpeed: w.windSpeed });
+      atmosphere.weather.windDir.copy(w.windDir);
+    }
+    $('weather-note').textContent = describe(w);
+  });
   const fogwall = new FogWall(scene, world);
   const collision = new Collision(village.colliders, village.circles);
   const effects = new Effects(scene, village, materials);
@@ -110,6 +134,7 @@ async function init() {
     title.classList.add('hidden');
     hud.show();
     player.lock();
+    hud.flash(describe(weather), 4);
   });
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) title.classList.add('hidden');
@@ -150,10 +175,10 @@ async function init() {
     atmosphere.extraFog = near * near * 0.035;
     atmosphere.update(dt, camera.position);
     fogwall.update(dt, scene.fog.color);
-    effects.update(dt, camera.position, atmosphere.darkness, scene.fog);
+    effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
     life.update(dt, camera.position, atmosphere.darkness);
     if (started) {
-      hud.update(dt, player, atmosphere.hour);
+      hud.update(dt, player, atmosphere.hour, weather);
       if (frame % 6 === 0) hud.setPrompt(life.talkTarget(camera.position, player.forward), 'Villager');
       const fires = village.fires;
       let fd = Infinity;

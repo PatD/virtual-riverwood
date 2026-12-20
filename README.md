@@ -32,6 +32,16 @@ npm run preview    # serve dist/
 
 `netlify.toml` already sets the build command (`npm run build`) and publish folder (`dist`). Connect the repo in Netlify, or drag `dist/` onto the Netlify dashboard. The baked map data in `public/data/` is committed, so the build doesn't need network access.
 
+## Sky and live weather
+
+The sky is a single shader: drifting, sun-lit clouds whose coverage follows the weather, warm sunrise and sunset bands, a sun halo, and at night twinkling stars, the moon and slow aurora curtains in the northern sky on clear nights.
+
+On load the game asks [Open-Meteo](https://open-meteo.com/) (free, no API key) for the current conditions in Clayton and sets cloud cover, snowfall, wind (which drives drifting snow, chimney smoke and cloud movement) and fog to match. Real rain falls as wet snow, because Riverwood is always in winter. The title screen and the clock show what it found. The last good report is kept in the browser for 3 days, so an offline visit uses recent conditions. With no report, the village keeps its classic light snow.
+
+## Offline play
+
+The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the ~1.8 MB of map and terrain. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app. Updates download quietly the next time you're online.
+
 ## Map data
 
 `scripts/bake-data.mjs` downloads the neighbourhood from OpenStreetMap (`api.openstreetmap.org`) and elevation from AWS Terrain Tiles, then writes:
@@ -54,11 +64,12 @@ src/
   player.js          first-person movement, collisions, fog-wall limit
   hud.js             compass, street names, greetings, clock, parchment map
   audio.js           synthesised wind, footsteps, fire and music (Web Audio)
+  weather.js         live conditions from Open-Meteo, cached for offline visits
   world/
     data.js          loads baked data; height, boundary and street lookups
     groundmap.js     paints the snow, cart tracks, paths and ice onto one big texture
     terrain.js       heightfield mesh with a sparkling-snow shader
-    atmosphere.js    sky, sun, fog, falling snow, day/night
+    atmosphere.js    sky shader (clouds, sunsets, moon, stars, aurora), sun, fog, snow, day/night
     fogwall.js       animated curtains of mist along the boundary
     meshkit.js       tiny procedural modelling kit (merged, world-UV boxes etc.)
     textures.js      procedural log, plank, stone, thatch and snow textures
@@ -82,5 +93,6 @@ The look is an original Nordic-frontier style inspired by classic snowy fantasy 
 
 - Streets, buildings and water: © OpenStreetMap contributors, ODbL
 - Elevation: AWS Terrain Tiles (Mapzen)
+- Weather: Open-Meteo (CC BY 4.0)
 - Fonts: Cinzel and Alegreya (SIL Open Font License), via Fontsource
 - Rendering: three.js

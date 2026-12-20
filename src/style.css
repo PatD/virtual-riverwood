@@ -1,7 +1,7 @@
-@import '@fontsource/cinzel/600.css';
-@import '@fontsource/cinzel/400.css';
-@import '@fontsource/alegreya/400.css';
-@import '@fontsource/alegreya/400-italic.css';
+@import '@fontsource/cinzel/latin-600.css';
+@import '@fontsource/cinzel/latin-400.css';
+@import '@fontsource/alegreya/latin-400.css';
+@import '@fontsource/alegreya/latin-400-italic.css';
 
 :root {
   --bone: #e9e2d0;
@@ -49,6 +49,7 @@ h1 {
 .controls div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .controls dt { font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 0.12em; color: var(--bone); }
 .controls dd { margin: 0; color: var(--bone-dim); }
+.note { font-size: 13px; font-style: italic; color: var(--bone-dim); margin: 10px 0 0; min-height: 1em; }
 .credit { font-size: 12px; color: rgba(233, 226, 208, 0.5); margin: 0; }
 
 /* ---------- HUD ---------- */
