@@ -43,7 +43,10 @@ export class Player {
     window.addEventListener('blur', () => this.keys.clear());
   }
 
-  lock() { this.dom.requestPointerLock(); }
+  lock() {
+    // Chrome returns a promise that rejects outside a gesture; Safari returns nothing.
+    try { this.dom.requestPointerLock()?.catch?.(() => {}); } catch { /* the pointerlockerror event handles it */ }
+  }
 
   placeAt(x, y, facing = 0) {
     this.pos.set(x, this.world.heightAt(x, y) + EYE, -y);

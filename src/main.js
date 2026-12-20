@@ -13,7 +13,9 @@ import { Collision } from './world/collision.js';
 import { Effects } from './world/effects.js';
 import { Life } from './life/life.js';
 import { Player } from './player.js';
-import { HUD } from './hud.js';
+import { HUD } from './ui/hud.js';
+import { Controls } from './controls.js';
+import { chooseWaystones, buildWaystones } from './world/waystones.js';
 import { Soundscape } from './audio.js';
 import { getWeather, describe } from './weather.js';
 import { registerSW } from 'virtual:pwa-register';
@@ -74,6 +76,10 @@ async function init() {
   const commons = buildCommons(world, ground, village, materials);
   scene.add(commons.group);
 
+  // Waystones go in before the trees so no pine grows through one.
+  const waystones = chooseWaystones(world, 8);
+  scene.add(buildWaystones(world, ground, village, waystones));
+
   await step(0.68, 'Planting the pines…');
   const trees = buildVegetation(world, ground, village);
   scene.add(trees);
@@ -100,7 +106,7 @@ async function init() {
   const life = new Life(scene, world, village, commons.spots, collision, ground);
 
   const player = new Player(camera, canvas, world, collision);
-  const hud = new HUD(world);
+  const hud = new HUD(world, waystones);
   const sound = new Soundscape();
   player.onStep = (run) => sound.step(run);
   let wallToast = 0;
@@ -128,37 +134,43 @@ async function init() {
   renderer.compile(scene, camera);
 
   let started = false;
+  const nearStone = () => {
+    const px = player.pos.x, py = -player.pos.z;
+    return waystones.find((w) => Math.hypot(w.stone[0] - px, w.stone[1] - py) < 4.5) || null;
+  };
+  const controls = new Controls({
+    canvas, player, hud, nearStone,
+    onPause() {
+      title.classList.remove('hidden');
+      enter.textContent = 'Return to the village';
+      text.textContent = 'Paused';
+    },
+    actions: {
+      KeyE() {
+        const a = life.talkTarget(camera.position, player.forward);
+        if (a) hud.say(a.name, life.greet(a));
+      },
+      KeyT() {
+        atmosphere.hour = (atmosphere.hour + 1) % 24;
+        hud.flash('You wait for an hour to pass.', 2);
+      },
+      KeyV() { hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5); },
+    },
+  });
   enter.addEventListener('click', () => {
+    if (!started) hud.flash(describe(weather), 4);
     started = true;
+    controls.active = true;
     sound.start();
     title.classList.add('hidden');
     hud.show();
     player.lock();
-    hud.flash(describe(weather), 4);
   });
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) title.classList.add('hidden');
-    else if (started && $('map').hidden) {
-      title.classList.remove('hidden');
-      enter.textContent = 'Return to the village';
-      text.textContent = 'Paused';
-    }
   });
-
-  window.addEventListener('keydown', (e) => {
-    if (!player.locked) return;
-    if (e.code === 'KeyE') {
-      const a = life.talkTarget(camera.position, player.forward);
-      if (a) hud.say(a.name, life.greet(a));
-    } else if (e.code === 'KeyM') {
-      hud.toggleMap(player);
-    } else if (e.code === 'KeyT') {
-      atmosphere.hour = (atmosphere.hour + 1) % 24;
-      hud.flash('You wait for an hour to pass.', 2);
-    } else if (e.code === 'KeyV') {
-      hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5);
-    }
-  });
+  // Clicking the world (not the map) after closing it takes the pointer back.
+  canvas.addEventListener('click', () => { if (started && !player.locked && !hud.mapOpen) player.lock(); });
 
   const timer = new THREE.Timer();
   let frame = 0;
@@ -179,12 +191,18 @@ async function init() {
     life.update(dt, camera.position, atmosphere.darkness);
     if (started) {
       hud.update(dt, player, atmosphere.hour, weather);
-      if (frame % 6 === 0) hud.setPrompt(life.talkTarget(camera.position, player.forward), 'Villager');
+      if (frame % 6 === 0) {
+        const stone = nearStone();
+        const a = stone ? null : life.talkTarget(camera.position, player.forward);
+        if (stone) hud.setPrompt(stone.name, 'Waystone', 'Travel');
+        else if (a) hud.setPrompt(a.name, life.roleLabel(a), 'Greet');
+        else hud.setPrompt(null);
+      }
       const fires = village.fires;
       let fd = Infinity;
       for (const f of fires) fd = Math.min(fd, Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
       sound.setFireDistance(fd);
-      if (!$('map').hidden && frame % 10 === 0) hud.drawMap(player);
+      if (hud.mapOpen && frame % 10 === 0) hud.drawMap(player);
     }
     if (frame % 15 === 0) {
       for (const o of cullables) {
@@ -198,7 +216,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { world, village, life, player, atmosphere, scene, renderer, camera, hud };
+  window.riverwood = { world, village, life, player, atmosphere, scene, renderer, camera, hud, waystones, controls };
 }
 
 init().catch((e) => {

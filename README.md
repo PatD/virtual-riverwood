@@ -1,5 +1,9 @@
 # Virtual Riverwood
 
+[![Netlify Status](https://api.netlify.com/api/v1/badges/fb651c5b-bb3c-48ae-ae1b-57b15602ef80/deploy-status)](https://app.netlify.com/projects/riverwoodskyrim/deploys)
+
+**Play it: [riverwoodskyrim.netlify.app](https://riverwoodskyrim.netlify.app)**
+
 A first-person winter walk through the Riverwood neighbourhood in Clayton, North Carolina, reimagined as a snowbound Nordic frontier village. Every street, footpath, pond and house sits where it really is. The houses become timber-and-stone longhouses with steep, snow-laden roofs. Villagers go about their day, deer and elk graze on the commons, and a wall of mist marks the edge of the world.
 
 It's a static site (Vite + Three.js) with no server and no third-party art: textures, models and sound are all generated in code. It deploys as-is to Netlify's free tier.
@@ -12,10 +16,10 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 | Shift | Run |
 | Mouse | Look around |
 | E | Greet the villager you're facing |
-| M | Map |
+| M | Map (click a waystone, or press 1 to 8, to travel) |
 | T | Pass an hour |
 | V | Sound on/off |
-| Esc | Pause |
+| Esc | Close the map, or pause |
 
 This is built for desktop browsers.
 
@@ -26,11 +30,24 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # static site in dist/
 npm run preview    # serve dist/
+npm test           # unit tests (Vitest)
 ```
+
+GitHub Actions runs the tests and a production build on every push and pull request.
 
 ## Deploy to Netlify
 
 `netlify.toml` already sets the build command (`npm run build`) and publish folder (`dist`). Connect the repo in Netlify, or drag `dist/` onto the Netlify dashboard. The baked map data in `public/data/` is committed, so the build doesn't need network access.
+
+## Getting around
+
+Eight carved waystones stand at street corners, chosen from the real intersections so they're spread evenly across the village. Walk up to one and press E, or press M anywhere, to open the map. Click a stone, or press its number, and a snow-blind whiteout carries you there.
+
+The minimap in the bottom-right corner turns with you, so the way you're facing is always up. North rides around its rim, and waystones beyond its edge are pinned to the rim in their direction.
+
+## Hills
+
+Riverwood's real relief is gentle, so the terrain exaggerates it: real heights are multiplied by 2.2 and a few metres of rolling hills are added on top. Both numbers are `TERRAIN` in `src/world/data.js`.
 
 ## Sky and live weather
 
@@ -60,9 +77,12 @@ node scripts/bake-data.mjs --offline               # re-bake from the cache
 
 ```
 src/
-  main.js            start-up, render loop, input
+  main.js            start-up and the render loop
+  controls.js        keyboard commands, pause, map and travel states (Safari-safe)
   player.js          first-person movement, collisions, fog-wall limit
-  hud.js             compass, street names, greetings, clock, parchment map
+  ui/
+    hud.js           compass, street names, prompts, clock, minimap, map, whiteout
+    mapart.js        shared map drawing: roads, homes, water, waystone glyphs
   audio.js           synthesised wind, footsteps, fire and music (Web Audio)
   weather.js         live conditions from Open-Meteo, cached for offline visits
   world/
@@ -76,6 +96,7 @@ src/
     houses.js        one Nordic house per real footprint (door faces the street)
     props.js         woodpiles, barrels, carts, fences, stalls, wells, lanterns
     commons.js       market in the plaza, campfires and wells on the commons
+    waystones.js     picks eight evenly spread intersections and carves the stones
     vegetation.js    snowy pines (instanced) and boulders
     effects.js       chimney smoke, flames, nearby fire and lantern lights
     collision.js     spatial hash for walls, props and trunks
@@ -83,6 +104,7 @@ src/
     rig.js           instanced, articulated low-poly bodies (people and animals)
     roads.js         walkable graph of the real streets, with A* routing
     life.js          villagers' routines, animals' behaviour, greetings
+test/                Vitest unit tests (terrain, boundary, routing, collision, weather, waystones, keys)
 ```
 
 ## Art direction
