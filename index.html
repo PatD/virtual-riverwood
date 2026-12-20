@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Riverwood · A Winter Walk</title>
+    <title>Riverwood, a winter walk</title>
     <meta name="description" content="A first-person winter walk through Riverwood in Clayton, North Carolina, reimagined as a snowbound Nordic village." />
     <meta name="theme-color" content="#1a1d22" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -19,14 +19,18 @@
       <div id="speech"></div>
       <div id="crosshair"></div>
       <div id="toast"></div>
-      <div id="clock"></div>
+      <div id="corner">
+        <canvas id="minimap" aria-label="Minimap"></canvas>
+        <div id="clock"><span id="clock-time"></span><span id="clock-weather"></span></div>
+      </div>
     </div>
 
-    <canvas id="map" hidden></canvas>
+    <canvas id="map" hidden aria-label="Map of Riverwood with waystones"></canvas>
+    <div id="travel" hidden><p></p></div>
 
     <div id="title">
       <div class="title-inner">
-        <p class="eyebrow">Clayton · North Carolina</p>
+        <p class="eyebrow">Clayton, North Carolina</p>
         <h1>Riverwood</h1>
         <p class="subtitle">A winter walk through the village</p>
         <div id="loading"><div id="loading-bar"></div></div>
@@ -39,7 +43,7 @@
           <div><dt>Shift</dt><dd>Run</dd></div>
           <div><dt>Mouse</dt><dd>Look around</dd></div>
           <div><dt>E</dt><dd>Greet someone</dd></div>
-          <div><dt>M</dt><dd>Map</dd></div>
+          <div><dt>M</dt><dd>Map and travel</dd></div>
           <div><dt>T</dt><dd>Pass the time</dd></div>
           <div><dt>V</dt><dd>Sound on/off</dd></div>
           <div><dt>Esc</dt><dd>Pause</dd></div>

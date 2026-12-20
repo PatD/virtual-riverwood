@@ -6,6 +6,31 @@
 
 const base = import.meta.env.BASE_URL;
 
+/** Riverwood is gentle Piedmont country; we exaggerate it so walks have some up and down. */
+export const TERRAIN = { exaggeration: 2.2, hills: 7 };
+
+/**
+ * Smooth, deterministic rolling hills in the range 0..1, a few hundred metres
+ * across, layered from two octaves of value noise.
+ */
+export function rollingHills(x, y) {
+  return 0.65 * valueNoise(x / 260, y / 260) + 0.35 * valueNoise(x / 110 + 17.3, y / 110 - 4.1);
+}
+
+function hash2(i, j) {
+  let h = Math.imul(i, 374761393) + Math.imul(j, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function valueNoise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y);
+  const fx = x - i, fy = y - j;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
 export async function loadWorldData(onProgress = () => {}) {
   const layoutRes = await fetch(`${base}data/riverwood.json`);
   const layout = await layoutRes.json();
@@ -17,7 +42,13 @@ export async function loadWorldData(onProgress = () => {}) {
 }
 
 export class WorldData {
-  constructor(layout, heights) {
+  /**
+   * @param {object} layout baked riverwood.json
+   * @param {Uint16Array} heights baked heightfield (centimetres above the lowest point)
+   * @param {{exaggeration?: number, hills?: number}} [opts] terrain drama: real relief is
+   *   multiplied by `exaggeration`, then rolling hills of up to `hills` metres are added.
+   */
+  constructor(layout, heights, { exaggeration = TERRAIN.exaggeration, hills = TERRAIN.hills } = {}) {
     this.layout = layout;
     const t = layout.terrain;
     this.t = t;
@@ -25,7 +56,12 @@ export class WorldData {
     this.rows = t.rows;
     this.heights = new Float32Array(heights.length);
     // Store heights relative to the lowest point so the scene stays near y = 0.
-    for (let i = 0; i < heights.length; i++) this.heights[i] = heights[i] * t.unit;
+    for (let j = 0; j < t.rows; j++)
+      for (let i = 0; i < t.cols; i++) {
+        const k = j * t.cols + i;
+        const x = t.minX + i * t.step, y = t.minY + j * t.step;
+        this.heights[k] = heights[k] * t.unit * exaggeration + hills * rollingHills(x, y);
+      }
     this.minX = t.minX;
     this.minY = t.minY;
     this.maxX = t.minX + (t.cols - 1) * t.step;
