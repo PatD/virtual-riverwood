@@ -50,13 +50,17 @@ The minimap in the bottom-right corner turns with you, so the way you're facing 
 
 Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. A strip of shops becomes one long hall with a carved sign and a keeper for each business. The schools are great halls. The mapping lives in `src/world/businesses.js`.
 
+## Cobbled streets
+
+Every street is laid with rounded grey setts and frost in the joints, and the footpaths and each garden path from a door to the street are looser stones pressed into dark earth (`src/world/cobbles.js`). Houses are built 5% smaller than their real footprints so neighbours have a little more room between them.
+
 ## People and ice fishing
 
 Villagers are built from rounded, smooth-shaded parts. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
 
 ## Hills
 
-Riverwood's real relief is gentle, so the terrain exaggerates it: real heights are multiplied by 2.2 and a few metres of rolling hills are added on top. Both numbers are `TERRAIN` in `src/world/data.js`.
+Riverwood's real relief is gentle, so the terrain exaggerates it: real heights are multiplied by 1.76 and up to 5.6 m of rolling hills are added on top. Height lookups follow the exact triangles of the terrain mesh, so posts, steps, roads and people meet the snow. Both numbers are `TERRAIN` in `src/world/data.js`.
 
 ## Sky and live weather
 
@@ -107,6 +111,7 @@ src/
     props.js         woodpiles, barrels, carts, fences, stalls, wells, lanterns
     commons.js       market in the plaza, campfires and wells on the commons
     waystones.js     picks eight evenly spread intersections and carves the stones
+    cobbles.js       cobbled street and stone path ribbons with procedural stone textures
     icefishing.js    fishing holes and camps on the frozen ponds and pools
     businesses.js    real business listings mapped to village trades
     doors.js         which door you're at and who lives or trades behind it

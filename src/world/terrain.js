@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import { SURFACE_STEP as MESH_STEP } from './data.js';
 
 // The snowy ground: a heightfield mesh draped with the painted ground map, plus
 // a little shader work so snow sparkles and drifts read up close.
 
-const MESH_STEP = 2; // use every Nth height sample for the mesh (4 m grid * 2 = 8 m)
 
 export function buildTerrain(world, groundTexture) {
   const t = world.t;
@@ -18,7 +18,7 @@ export function buildTerrain(world, groundTexture) {
       const y = world.minY + j * MESH_STEP * t.step;
       const k = j * cols + i;
       pos[k * 3] = x;
-      pos[k * 3 + 1] = world.heightAt(x, y);
+      pos[k * 3 + 1] = world.heights[j * MESH_STEP * t.cols + i * MESH_STEP];
       pos[k * 3 + 2] = -y;
       uv[k * 2] = (x - world.minX) / W;
       uv[k * 2 + 1] = (y - world.minY) / H;
