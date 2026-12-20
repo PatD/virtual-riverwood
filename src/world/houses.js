@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { MeshKit, mat4 } from './meshkit.js';
 import { mulberry32 } from './data.js';
 import * as P from './props.js';
+import { themeFor } from './businesses.js';
+import { shopSign } from './signs.js';
 
 // Turns every real Riverwood building footprint into a timber-and-stone house
 // with a steep snow-laden roof. Position, size, orientation and number of
@@ -43,6 +45,7 @@ export class Village {
     this.labels = []; // {x, y, name}
     this.fires = []; // campfire positions (Vector3)
     this.blocks = []; // chopping blocks [x, y] layout, for woodcutters
+    this.signs = []; // hanging shop signs (THREE.Group), added after the merge
     this.group = new THREE.Group();
     this.group.name = 'village';
   }
@@ -81,6 +84,11 @@ export class Village {
       try { this.buildOne(b); } catch (e) { console.warn('building failed', b.id, e); }
     }
     for (const [, kit] of this.kits) this.group.add(kit.build(this.materials));
+    // Signs sit in their own group so the chunk culler leaves them alone.
+    const signs = new THREE.Group();
+    signs.name = 'signs';
+    for (const sg of this.signs) signs.add(sg);
+    this.group.add(signs);
     return this.group;
   }
 
@@ -214,8 +222,37 @@ export class Village {
       }
     }
 
-    // ---- door ----
-    const door = this.addDoor(kit, root, w, d, wallBase, doorSide, kind, rand);
+    // ---- door(s) ----
+    // A shop building gets one door per business along its street side, each
+    // with a hanging sign; anything else gets a single door.
+    const shops = b.shops?.length ? b.shops : null;
+    const doors = [];
+    if (shops) {
+      const span = doorSide.axis === 'z' ? w : d;
+      const n = Math.min(shops.length, Math.max(1, Math.floor((span - 1.5) / 5)));
+      // Order the businesses as they stand along this face.
+      const ca2 = Math.cos(a), sa2 = Math.sin(a);
+      const onFace = (q) => {
+        const vx = q.p[0] - cx, vy = q.p[1] - cy;
+        const lx = vx * ca2 + vy * sa2, lz = vx * sa2 - vy * ca2;
+        return doorSide.axis === 'z' ? lx : -lz * doorSide.sign;
+      };
+      const order = [...shops].sort((p, q) => onFace(p) - onFace(q));
+      const spacing = n > 1 ? Math.min(9, (span - 2.5) / n) : 0;
+      for (let i = 0; i < n; i++) {
+        const group = order.slice(Math.floor((i * order.length) / n), Math.floor(((i + 1) * order.length) / n));
+        const along = n > 1 ? -((n - 1) * spacing) / 2 + i * spacing : 0;
+        const dr = this.addDoor(kit, root, w, d, wallBase, doorSide, kind, rand, along);
+        dr.shops = group;
+        doors.push(dr);
+        const sg = shopSign(group[0].name, themeFor(group[0]));
+        const f = this.faceFrame(root, doorSide.axis, doorSide.sign, along - dr.width / 2 - 0.95, wallBase + (kind === 'hall' ? 3.5 : 2.75), w, d);
+        sg.matrixAutoUpdate = false;
+        sg.matrix.copy(f);
+        this.signs.push(sg);
+      }
+    } else doors.push(this.addDoor(kit, root, w, d, wallBase, doorSide, kind, rand));
+    const door = doors[0];
 
     // ---- windows ----
     const shutter = SHUTTER_TINTS[Math.floor(rand() * SHUTTER_TINTS.length)];
@@ -223,25 +260,27 @@ export class Village {
       for (let lvl = 0; lvl < levels; lvl++) {
         const wy = wallBase + lvl * storeyH + storeyH * 0.55;
         for (const s of [1, -1]) {
-          this.windowRow(kit, root, 'z', s, w, d, wy, door, shutter, kind, rand);
-          if (d > 6) this.windowRow(kit, root, 'x', s, d, w, wy, door, shutter, kind, rand);
+          this.windowRow(kit, root, 'z', s, w, d, wy, doors, shutter, kind, rand);
+          if (d > 6) this.windowRow(kit, root, 'x', s, d, w, wy, doors, shutter, kind, rand);
         }
       }
     }
 
     // ---- hall extras: colonnade + banners ----
-    if (kind === 'hall') this.hallExtras(kit, root, w, d, wallBase, wallTop, rand);
+    if (kind === 'hall') this.hallExtras(kit, root, w, d, wallBase, wallTop, rand, shops ? doorSide : null);
 
     // ---- yard life ----
-    if (kind === 'house') this.yard(kit, root, b, w, d, gMin, doorSide, rand);
+    if (kind === 'house' && !shops) this.yard(kit, root, b, w, d, gMin, doorSide, rand);
     else if (kind === 'shed' && rand() < 0.5) P.woodpile(kit, M(root, 0, 0, -d / 2 - 0.05), Math.min(w * 0.8, 2.5), rand);
 
     // Lived-in ground: trampled snow around the house and a path to the street.
     this.ground.fill(this.obbPts(cx, cy, w + 3, d + 3, a), '#d3d0c8', { alpha: 0.6, blur: 3 });
     if (road && kind !== 'shed') {
-      const doorLayout = this.toLayout(cx, cy, a, door.out.x, door.out.z);
-      this.ground.stroke([doorLayout, [road[0], road[1]]], 1.6, '#bfb6a8', { alpha: 0.8, blur: 1 });
-      this.homes.push({ door: doorLayout, building: b, kind, road: [road[0], road[1]] });
+      for (const [i, dr] of doors.entries()) {
+        const doorLayout = this.toLayout(cx, cy, a, dr.out.x, dr.out.z);
+        this.ground.stroke([doorLayout, [road[0], road[1]]], 1.6, '#bfb6a8', { alpha: 0.8, blur: 1 });
+        this.homes.push({ door: doorLayout, building: b, kind, road: [road[0], road[1]], shops: dr.shops || null, doorIndex: i });
+      }
     }
     if (b.name) this.labels.push({ x: cx, y: cy, name: b.name });
   }
@@ -261,9 +300,9 @@ export class Village {
     return M(root, (sign * w) / 2, y, -along * sign, sign > 0 ? Math.PI / 2 : -Math.PI / 2);
   }
 
-  addDoor(kit, root, w, d, wallBase, side, kind, rand) {
+  addDoor(kit, root, w, d, wallBase, side, kind, rand, fixedAlong = null) {
     const span = side.axis === 'z' ? w : d;
-    const along = kind === 'hall' ? 0 : (rand() - 0.5) * Math.max(0, span - 4) * 0.6;
+    const along = fixedAlong ?? (kind === 'hall' ? 0 : (rand() - 0.5) * Math.max(0, span - 4) * 0.6);
     const dw = kind === 'hall' ? 2.4 : 1.25, dh = kind === 'hall' ? 3.0 : 2.15;
     const f = this.faceFrame(root, side.axis, side.sign, along, wallBase, w, d);
     const tint = DOOR_TINTS[Math.floor(rand() * DOOR_TINTS.length)];
@@ -293,14 +332,14 @@ export class Village {
     return { side, along, width: dw, out };
   }
 
-  windowRow(kit, root, axis, sign, span, depth, y, door, shutterTint, kind, rand) {
+  windowRow(kit, root, axis, sign, span, depth, y, doors, shutterTint, kind, rand) {
     const spacing = kind === 'hall' ? 4.5 : 3.2;
     const n = Math.floor((span - 1.5) / spacing);
     if (n < 1) return;
     const W = axis === 'z' ? span : depth, D = axis === 'z' ? depth : span;
     for (let i = 0; i < n; i++) {
       const along = -((n - 1) * spacing) / 2 + i * spacing;
-      if (door.side.axis === axis && door.side.sign === sign && Math.abs(along - door.along) < door.width + 0.9 && y < 3.5 + (kind === 'hall' ? 2 : 0)) continue;
+      if (doors.some((door) => door.side.axis === axis && door.side.sign === sign && Math.abs(along - door.along) < door.width + 1.6) && y < 3.5 + (kind === 'hall' ? 2 : 0)) continue;
       if (rand() < 0.15) continue;
       const f = this.faceFrame(root, axis, sign, along, y, W, D);
       const ww = kind === 'hall' ? 1.0 : 0.75, wh = kind === 'hall' ? 1.3 : 0.9;
@@ -315,9 +354,11 @@ export class Village {
     }
   }
 
-  hallExtras(kit, root, w, d, wallBase, wallTop, rand) {
-    // Carved posts holding a deep porch roof along both long sides.
+  hallExtras(kit, root, w, d, wallBase, wallTop, rand, shopSide = null) {
+    // Carved posts holding a deep porch roof along both long sides; a row of
+    // shop doors keeps its front clear.
     for (const s of [1, -1]) {
+      if (shopSide && shopSide.axis === 'z' && shopSide.sign === s) continue;
       const n = Math.max(2, Math.floor(w / 4));
       for (let i = 0; i <= n; i++) {
         const x = -w / 2 + (w * i) / n;

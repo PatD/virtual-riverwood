@@ -18,6 +18,8 @@ import { Controls } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
 import { chooseHoles, buildIceFishing } from './world/icefishing.js';
 import { Doors } from './world/doors.js';
+import { placeShops } from './world/shops.js';
+import { Carriages } from './life/carriages.js';
 import { buildCobbles } from './world/cobbles.js';
 import { Interiors } from './world/interiors.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
@@ -79,6 +81,14 @@ async function init() {
 
   await step(0.42, 'Raising the longhouses…');
   const village = new Village(world, ground, materials);
+  // Every real business gets a door of its own; listings with no mapped
+  // building get a small shop built where they stand.
+  const shopPlan = placeShops(world.layout.buildings, world.layout.pois || [], {
+    inside: (x, y) => world.insideBoundary(x, y),
+    nearestRoad: (x, y) => village.nearestRoadPoint(x, y),
+  });
+  for (const [b, list] of shopPlan.assigned) b.shops = list;
+  await document.fonts?.load('600 40px Cinzel').catch(() => {});
   scene.add(village.build());
 
   await step(0.6, 'Setting up the market…');
@@ -118,6 +128,7 @@ async function init() {
 
   await step(0.88, 'Waking the villagers…');
   const life = new Life(scene, world, village, commons.spots, collision, ground);
+  const carriages = new Carriages(scene, world, life, materials);
   const doors = new Doors(world, village.homes);
   const interiors = new Interiors(materials, life);
 
@@ -141,6 +152,7 @@ async function init() {
 
   // Distance-cull merged chunks and tree instances
   const cullables = [];
+  const lastCull = new THREE.Vector3(1e9, 0, 1e9);
   scene.traverse((o) => {
     if ((o.isMesh || o.isInstancedMesh) && o.geometry?.boundingSphere && !o.userData.center && o.parent && (o.parent.parent?.name === 'village' || o.parent.name === 'vegetation')) {
       o.userData.center = o.geometry.boundingSphere.center.clone();
@@ -290,13 +302,16 @@ async function init() {
     if (inside) {
       interiors.update(dt, clock, camera.position);
       // The village carries on outside, measured from the door you came in by.
-      life.update(dt, new THREE.Vector3(inside.home.door[0], 0, -inside.home.door[1]), atmosphere.darkness);
+      const doorPos = new THREE.Vector3(inside.home.door[0], 0, -inside.home.door[1]);
+      carriages.update(dt, doorPos);
+      life.update(dt, doorPos, atmosphere.darkness);
     } else {
       const near = Math.max(0, 1 - player.wallDist / 45);
       atmosphere.extraFog = near * near * 0.035;
       atmosphere.update(dt, camera.position);
       fogwall.update(dt, scene.fog.color);
       effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
+      carriages.update(dt, camera.position);
       life.update(dt, camera.position, atmosphere.darkness);
     }
     if (started) {
@@ -308,7 +323,10 @@ async function init() {
       sound.setFireDistance(fd);
       if (hud.mapOpen && frame % 10 === 0) hud.drawMap(player);
     }
-    if (!inside && frame % 15 === 0) {
+    // Re-cull every 15 frames, or straight away after a jump (fast travel, doors).
+    const jumped = Math.hypot(camera.position.x - lastCull.x, camera.position.z - lastCull.z) > 40;
+    if (!inside && (frame % 15 === 0 || jumped)) {
+      lastCull.copy(camera.position);
       for (const o of cullables) {
         const c = o.userData.center;
         o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < CULL;
@@ -320,7 +338,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { world, village, life, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { world, village, life, carriages, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

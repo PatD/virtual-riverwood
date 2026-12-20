@@ -48,7 +48,7 @@ The minimap in the bottom-right corner turns with you, so the way you're facing 
 
 ## Going indoors
 
-Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. A strip of shops becomes one long hall with a carved sign and a keeper for each business. The schools are great halls. The mapping lives in `src/world/businesses.js`.
+Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. Every real business inside the walls has a front door of its own with a hanging sign carrying its real name and an emblem of its trade, so a strip like the Food Lion plaza has a row of doors along its front, one per shop, in the order they stand. A business with no mapped building (the credit union, for one) gets a small shop built where the listing is, facing the street (`src/world/shops.js`, signs in `src/world/signs.js`). The schools are great halls. The trade mapping lives in `src/world/businesses.js`.
 
 ## Cobbled streets
 
@@ -57,6 +57,10 @@ Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are p
 ## People and ice fishing
 
 Villagers are built from rounded, smooth-shaded parts. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
+
+## Horses and carriages
+
+Sixteen horse-drawn carriages work the real streets: covered coaches behind a pair, carts loaded with barrels, logs or sacks, and sleighs on runners (`src/life/carriages.js`). Each has a carter on the bench, keeps to the right of the road, follows it round every bend and pulls up rather than run you down. More horses stand tied outside the shops and in yards, and a few small herds graze loose in the open ground.
 
 ## Hills
 
@@ -114,6 +118,8 @@ src/
     cobbles.js       cobbled street and stone path ribbons with procedural stone textures
     icefishing.js    fishing holes and camps on the frozen ponds and pools
     businesses.js    real business listings mapped to village trades
+    shops.js         matches each business to its building, or builds one
+    signs.js         hanging shop signs with each business's name and emblem
     doors.js         which door you're at and who lives or trades behind it
     interiors.js     builds the room behind a door, with its furniture and people
     vegetation.js    snowy pines (instanced) and boulders
@@ -123,7 +129,8 @@ src/
     rig.js           instanced, articulated low-poly bodies (people and animals)
     roads.js         walkable graph of the real streets, with A* routing
     life.js          villagers' routines, animals' behaviour, greetings
-test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, touch)
+    carriages.js     horse-drawn coaches, carts and sleighs on the streets
+test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch)
 ```
 
 ## Art direction
