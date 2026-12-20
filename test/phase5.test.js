@@ -71,3 +71,35 @@ describe('groundOffset', () => {
     expect(groundOffset(m, null, 2)).toBe(0);
   });
 });
+
+describe('hand-laid cobbles', () => {
+  it('packs stones of many sizes without overlap, wrapping at the edges', async () => {
+    const { packStones } = await import('../src/world/cobbles.js');
+    const { mulberry32 } = await import('../src/world/data.js');
+    const size = 512, gap = 2;
+    const stones = packStones({ size, rMax: 40, rMin: 5, gap, rand: mulberry32(3) });
+    expect(stones.length).toBeGreaterThan(150);
+    const radii = stones.map((s) => s.r);
+    expect(Math.max(...radii)).toBeGreaterThan(30);
+    expect(Math.min(...radii)).toBeLessThan(8);
+    // A real mix: no single size dominates
+    const big = radii.filter((r) => r > 20).length, small = radii.filter((r) => r < 12).length;
+    expect(big).toBeGreaterThan(10);
+    expect(small).toBeGreaterThan(big);
+    const wrap = (d) => d - size * Math.round(d / size);
+    for (let i = 0; i < stones.length; i++)
+      for (let j = i + 1; j < stones.length; j++) {
+        const a = stones[i], b = stones[j];
+        expect(Math.hypot(wrap(a.x - b.x), wrap(a.y - b.y))).toBeGreaterThanOrEqual(a.r + b.r + gap - 1e-9);
+      }
+  });
+
+  it('leaves bare earth between stones on loose paths', async () => {
+    const { packStones } = await import('../src/world/cobbles.js');
+    const { mulberry32 } = await import('../src/world/data.js');
+    const tight = packStones({ size: 512, rMax: 40, rMin: 5, gap: 2, rand: mulberry32(4) });
+    const loose = packStones({ size: 512, rMax: 40, rMin: 5, gap: 2, skip: 0.3, rand: mulberry32(4) });
+    const area = (st) => st.reduce((a, s) => a + s.r * s.r, 0);
+    expect(area(loose)).toBeLessThan(area(tight) * 0.9);
+  });
+});

@@ -52,7 +52,7 @@ Every house, hall and shop can be entered: face the door and press E (or tap Ent
 
 ## Cobbled streets
 
-Every street is laid with rounded grey setts and frost in the joints, and the footpaths and each garden path from a door to the street are looser stones pressed into dark earth (`src/world/cobbles.js`). Houses are built 5% smaller than their real footprints so neighbours have a little more room between them.
+Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are packed biggest-first, middling ones fill the gaps and small chips wedge into what is left, then each stone is grown out to meet its neighbours, so there are no rows and no two stones match. Each gets its own rock colour and its own amount of dirt: some scrubbed clean, some caked in mud, moss or soot, with broad unswept patches and snow lodged in the joints. Footpaths and garden paths use bigger, looser stones with bare earth between them. Houses are built 5% smaller than their real footprints so neighbours have a little more room between them.
 
 ## People and ice fishing
 
