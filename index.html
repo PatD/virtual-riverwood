@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Riverwood · A Winter Walk</title>
+    <meta name="description" content="A first-person winter walk through Riverwood in Clayton, North Carolina, reimagined as a snowbound Nordic village." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M8 40 32 14l24 26v12H8z' fill='%23d9cbb0'/%3E%3Cpath d='M4 42 32 10l28 32' stroke='%23f4f7fb' stroke-width='6' fill='none'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div id="hud" hidden>
+      <div id="compass"><div id="compass-strip"></div><div id="compass-tick"></div></div>
+      <div id="location"></div>
+      <div id="prompt"></div>
+      <div id="speech"></div>
+      <div id="crosshair"></div>
+      <div id="toast"></div>
+      <div id="clock"></div>
+    </div>
+
+    <canvas id="map" hidden></canvas>
+
+    <div id="title">
+      <div class="title-inner">
+        <p class="eyebrow">Clayton · North Carolina</p>
+        <h1>Riverwood</h1>
+        <p class="subtitle">A winter walk through the village</p>
+        <div id="loading"><div id="loading-bar"></div></div>
+        <p id="loading-text">Gathering the snow…</p>
+        <button id="enter" disabled>Enter the village</button>
+        <dl class="controls">
+          <div><dt>W A S D</dt><dd>Walk</dd></div>
+          <div><dt>Shift</dt><dd>Run</dd></div>
+          <div><dt>Mouse</dt><dd>Look around</dd></div>
+          <div><dt>E</dt><dd>Greet someone</dd></div>
+          <div><dt>M</dt><dd>Map</dd></div>
+          <div><dt>T</dt><dd>Pass the time</dd></div>
+          <div><dt>V</dt><dd>Sound on/off</dd></div>
+          <div><dt>Esc</dt><dd>Pause</dd></div>
+        </dl>
+        <p class="credit">Streets and homes from OpenStreetMap contributors (ODbL). Terrain from AWS Terrain Tiles. An original Nordic-inspired fan reimagining.</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

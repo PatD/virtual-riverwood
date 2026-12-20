@@ -1,0 +1,720 @@
+import * as THREE from 'three';
+import { Crowd, humanParts, quadrupedParts, chickenParts, rabbitParts } from './rig.js';
+import { RoadGraph } from './roads.js';
+import { mulberry32 } from '../world/data.js';
+
+// Villagers and animals: who they are, where they go and how they move.
+
+const SKIN = ['#e8c4a8', '#d9ab8a', '#c48e6c', '#a8765a', '#8a5c44', '#f0d0b8', '#6e4a36'];
+const HAIR = ['#2a1e16', '#4a3222', '#7a5432', '#b08a5a', '#d6c08a', '#8a8a86', '#c9c6c0', '#6a3a22', '#1a1410'];
+const TUNIC = ['#6a4a34', '#5a6a4a', '#7a3a2a', '#4a5a6a', '#8a7a5a', '#5a4a5a', '#7a6a4a', '#3e4a3a', '#6a5a3a', '#4a3a30'];
+const FUR = ['#8a7a68', '#6a5a4a', '#a49884', '#4a4038', '#c4b8a4', '#7a6450'];
+const TROUSERS = ['#4a3e34', '#3a3a3a', '#5a4a3a', '#4a4a3e', '#3e3428'];
+const BOOTS = ['#3a2a20', '#2a2420', '#4a3628'];
+const CLOAK = ['#3a3a42', '#4a3a2e', '#2e3a34', '#5a2e26', '#3e3a30', '#2a3040'];
+
+const NAMES_F = ['Asgerd', 'Bodil', 'Freydis', 'Gunnhild', 'Ingrid', 'Jorunn', 'Magnhild', 'Ragna', 'Sigrun', 'Vigdis', 'Yrsa', 'Dagny', 'Eydis', 'Hallgerd', 'Inga', 'Liv', 'Runa', 'Solveig', 'Tove', 'Thora', 'Ase', 'Helga', 'Gyda', 'Ottilie', 'Brenna'];
+const NAMES_M = ['Halvar', 'Ketil', 'Leif', 'Njal', 'Orm', 'Torvald', 'Ulf', 'Arne', 'Brand', 'Finn', 'Geir', 'Kolbein', 'Vemund', 'Hakon', 'Steinar', 'Gisli', 'Rolf', 'Eystein', 'Bjarni', 'Asmund', 'Ivar', 'Sigvat', 'Tormod', 'Grim', 'Oddvar'];
+
+const LINES = {
+  any: [
+    'Cold enough to freeze the river solid, they say.',
+    'Mind the ice out on {street}. I went down hard this morning.',
+    "Don't wander into the mist. Folk who try come back facing the way they started.",
+    'Elk were down by the river walk at first light. Big bull, too.',
+    "Smoke's thick tonight. Every hearth in Riverwood is going.",
+    'Welcome, traveler. Warm yourself by a fire before you go on.',
+    'The market by the old road has fresh bread, if you get there early.',
+    "My hound got into the woodpile again. Logs everywhere.",
+    'Snow on snow. Good for the sledding, bad for my back.',
+    "You're not from {street}, are you? I know every face on this lane.",
+    'The chickens stopped laying when the frost came. Stubborn birds.',
+    'They say the clubhouse hall burns a fire all winter long.',
+    'Keep your boots dry and your fire fed. That is all the wisdom I have.',
+  ],
+  woodcutter: ['Another cord before dark, or we freeze.', 'Mind the axe, friend. It bites.', 'Pine splits easy in the cold.'],
+  vendor: ['Furs, wool and good salted fish. Have a look.', 'Best prices this side of the river.', 'Bread, cheese, honey. All local.'],
+  sitter: ['Sit a while. The fire is free.', 'Nothing beats a fire on a night like this.', 'Pull up a log. We were just telling stories.'],
+  kid: ['Bet you cannot catch me!', 'We are building a snow fort by the pond!', "Mother says I can stay out till the lanterns are lit."],
+};
+
+const C = (h) => new THREE.Color(h);
+
+function pick(arr, r) { return arr[Math.floor(r() * arr.length)]; }
+
+// ---------------------------------------------------------------- poses
+
+function humanWalk(pose, ph, amt, run = false) {
+  const s = Math.sin(ph), k = run ? 1.4 : 1;
+  pose.legL = [s * 0.55 * amt * k, 0, 0];
+  pose.legR = [-s * 0.55 * amt * k, 0, 0];
+  pose.shinL = [Math.max(0, -Math.cos(ph)) * 0.9 * amt * k, 0, 0];
+  pose.shinR = [Math.max(0, Math.cos(ph)) * 0.9 * amt * k, 0, 0];
+  pose.armL = [-s * 0.45 * amt * k, 0, 0.08];
+  pose.armR = [s * 0.45 * amt * k, 0, -0.08];
+  pose.foreL = [-0.35 * amt - (run ? 0.8 : 0), 0, 0];
+  pose.foreR = [-0.35 * amt - (run ? 0.8 : 0), 0, 0];
+  pose.torso = [run ? 0.18 : 0.04, 0, 0];
+  pose.head = [run ? -0.15 : 0, 0, 0];
+}
+
+function humanIdle(pose, t, seed) {
+  for (const k of ['legL', 'legR', 'shinL', 'shinR']) pose[k] = [0, 0, 0];
+  pose.armL = [0.05, 0, 0.1 + Math.sin(t * 0.8 + seed) * 0.02];
+  pose.armR = [0.05, 0, -0.1];
+  pose.foreL = [-0.2, 0, 0];
+  pose.foreR = [-0.2, 0, 0];
+  pose.torso = [Math.sin(t * 1.3 + seed) * 0.015, 0, 0];
+  pose.head = [Math.sin(t * 0.3 + seed) * 0.08, Math.sin(t * 0.21 + seed * 3) * 0.5, 0];
+}
+
+function humanTalk(pose, t, seed) {
+  humanIdle(pose, t, seed);
+  pose.armR = [-0.5 + Math.sin(t * 2.2 + seed) * 0.25, 0.2, -0.25];
+  pose.foreR = [-1.0 + Math.sin(t * 3.1 + seed) * 0.3, 0, 0];
+  pose.head = [Math.sin(t * 1.7) * 0.06, Math.sin(t * 0.5 + seed) * 0.15, 0];
+}
+
+function humanChop(pose, t) {
+  const cyc = (t % 1.8) / 1.8;
+  // 0-0.55 raise, 0.55-0.7 swing, 0.7-1 recover
+  let a;
+  if (cyc < 0.55) a = THREE.MathUtils.smoothstep(cyc, 0, 0.55);
+  else if (cyc < 0.68) a = 1 - (cyc - 0.55) / 0.13 * 1.25;
+  else a = -0.25 + (cyc - 0.68) / 0.32 * 0.25;
+  const raise = -0.4 - a * 2.4;
+  pose.armR = [raise, 0, 0.15];
+  pose.armL = [raise, 0, -0.15];
+  pose.foreR = [-0.4 - Math.max(a, 0) * 0.5, 0, 0];
+  pose.foreL = [-0.4 - Math.max(a, 0) * 0.5, 0, 0];
+  pose.torso = [0.25 - a * 0.25, 0, 0];
+  pose.legL = [-0.15, 0, 0]; pose.legR = [0.15, 0, 0];
+  pose.shinL = [0.1, 0, 0]; pose.shinR = [0.1, 0, 0];
+  pose.head = [0.25, 0, 0];
+  pose.tool = [1.4, 0, 0];
+}
+
+function humanSit(pose, t, seed) {
+  pose.legL = [-1.5, 0, 0.08]; pose.legR = [-1.5, 0, -0.08];
+  pose.shinL = [1.45, 0, 0]; pose.shinR = [1.45, 0, 0];
+  pose.armL = [-0.75, 0, 0.15]; pose.armR = [-0.75, 0, -0.15];
+  pose.foreL = [-0.7 + Math.sin(t * 0.7 + seed) * 0.05, 0, 0]; pose.foreR = [-0.7, 0, 0];
+  pose.torso = [0.18, 0, 0];
+  pose.head = [Math.sin(t * 0.4 + seed) * 0.1, Math.sin(t * 0.25 + seed) * 0.35, 0];
+}
+
+function quadWalk(pose, ph, amt, run) {
+  const s = Math.sin(ph) * (run ? 0.9 : 0.45) * amt;
+  pose.legFL = [s, 0, 0]; pose.legBR = [s, 0, 0];
+  pose.legFR = [-s, 0, 0]; pose.legBL = [-s, 0, 0];
+  pose.body = [run ? Math.sin(ph * 2) * 0.06 : 0, 0, 0];
+  pose.neck = [run ? 0.9 : 0.55, 0, 0];
+  pose.head = [run ? -0.7 : -0.45, 0, 0];
+  pose.tail = [-0.3, Math.sin(ph * 2) * 0.2, 0];
+}
+
+function quadIdle(pose, t, seed, graze) {
+  for (const k of ['legFL', 'legFR', 'legBL', 'legBR']) pose[k] = [0, 0, 0];
+  pose.body = [0, 0, 0];
+  if (graze) {
+    pose.neck = [2.1 + Math.sin(t * 2 + seed) * 0.05, 0, 0];
+    pose.head = [0.2 + Math.sin(t * 6 + seed) * 0.08, 0, 0];
+  } else {
+    pose.neck = [0.35, 0, 0];
+    pose.head = [-0.3 + Math.sin(t * 0.5 + seed) * 0.1, Math.sin(t * 0.37 + seed) * 0.5, 0];
+  }
+  pose.tail = [-0.2, Math.sin(t * 3 + seed) * 0.25, 0];
+  pose.earL = [0, 0, Math.sin(t * 1.3 + seed) * 0.2];
+  pose.earR = [0, 0, -Math.sin(t * 1.1 + seed) * 0.2];
+}
+
+// ---------------------------------------------------------------- Life
+
+export class Life {
+  constructor(scene, world, village, spots, collision, ground) {
+    this.world = world;
+    this.village = village;
+    this.spots = spots;
+    this.collision = collision;
+    this.ground = ground;
+    this.rand = mulberry32(2026);
+    this.time = 0;
+    this.graph = new RoadGraph(world.layout.roads);
+
+    this.crowds = {
+      human: new Crowd(scene, humanParts(), 260),
+      deer: new Crowd(scene, quadrupedParts({ antlers: 'deer' }), 60),
+      elk: new Crowd(scene, quadrupedParts({ bodyL: 1.5, bodyH: 0.7, bodyW: 0.5, legH: 1.0, neckL: 0.65, neckW: 0.28, headL: 0.52, headH: 0.26, headW: 0.24, antlers: 'elk' }), 24),
+      dog: new Crowd(scene, quadrupedParts({ bodyL: 0.7, bodyH: 0.3, bodyW: 0.26, legH: 0.36, legW: 0.08, neckL: 0.25, neckW: 0.15, headL: 0.3, headH: 0.17, headW: 0.16, tailL: 0.35 }), 40),
+      horse: new Crowd(scene, quadrupedParts({ bodyL: 1.7, bodyH: 0.7, bodyW: 0.55, legH: 1.0, legW: 0.14, neckL: 0.85, neckW: 0.3, headL: 0.62, headH: 0.28, headW: 0.24, tailL: 0.7, mane: true }), 30),
+      goat: new Crowd(scene, quadrupedParts({ bodyL: 0.8, bodyH: 0.4, bodyW: 0.3, legH: 0.45, legW: 0.08, neckL: 0.3, neckW: 0.14, headL: 0.28, headH: 0.16, headW: 0.14, tailL: 0.1, antlers: 'horns' }), 50),
+      fox: new Crowd(scene, quadrupedParts({ bodyL: 0.6, bodyH: 0.22, bodyW: 0.2, legH: 0.26, legW: 0.06, neckL: 0.18, neckW: 0.12, headL: 0.25, headH: 0.13, headW: 0.13, tailL: 0.45 }), 12),
+      rabbit: new Crowd(scene, rabbitParts(), 50, { shadows: false }),
+      chicken: new Crowd(scene, chickenParts(), 220, { shadows: false }),
+    };
+    this.agents = Object.fromEntries(Object.keys(this.crowds).map((k) => [k, []]));
+    this.populate();
+  }
+
+  // -------------------------------------------------------------- setup
+  newAgent(kind, x, y, extra = {}) {
+    const a = {
+      kind, pos: new THREE.Vector3(x, this.world.heightAt(x, y), -y), yaw: this.rand() * Math.PI * 2,
+      size: 1, colors: [], pose: {}, hidden: new Set(), phase: this.rand() * 10, seed: this.rand() * 100,
+      state: 'idle', timer: this.rand() * 10, speed: 0, ...extra,
+    };
+    this.agents[kind].push(a);
+    return a;
+  }
+
+  dress(a, r, role) {
+    const female = r() < 0.5;
+    const parts = this.crowds.human.parts;
+    const tunic = pick(TUNIC, r), skin = pick(SKIN, r), hair = pick(HAIR, r), cloak = pick(CLOAK, r);
+    const col = {
+      pelvis: '#3a2a1e', torso: tunic, mantle: pick(FUR, r), cloak, head: skin, hair, hood: cloak, beard: hair,
+      armL: tunic, foreL: tunic, handL: skin, armR: tunic, foreR: tunic, handR: skin, tool: '#5a4a3a',
+      legL: pick(TROUSERS, r), shinL: pick(BOOTS, r), skirt: female ? pick(TUNIC, r) : tunic,
+    };
+    col.legR = col.legL; col.shinR = col.shinL;
+    a.colors = parts.map((p) => C(col[p.name] || '#888'));
+    a.female = female;
+    a.name = female ? pick(NAMES_F, r) : pick(NAMES_M, r);
+    if (!female || r() < 0.3) a.hidden.add('skirt');
+    if (female || r() < 0.35) a.hidden.add('beard');
+    if (r() < 0.35) a.hidden.add('hair'); else a.hidden.add('hood');
+    if (r() < 0.4) a.hidden.add('cloak');
+    if (role !== 'woodcutter') a.hidden.add('tool');
+    a.role = role;
+    a.size = role === 'kid' ? 0.62 + r() * 0.1 : 0.94 + r() * 0.12;
+  }
+
+  openSpot(cx, cy, radius, tries = 30) {
+    const r = this.rand;
+    for (let i = 0; i < tries; i++) {
+      const x = cx + (r() - 0.5) * 2 * radius, y = cy + (r() - 0.5) * 2 * radius;
+      if (!this.world.insideBoundary(x, y)) continue;
+      if (this.world.boundaryDistance(x, y).d < 8) continue;
+      if (this.collision.blocked(x, -y, 0.6)) continue;
+      return [x, y];
+    }
+    return null;
+  }
+
+  populate() {
+    const r = this.rand;
+    const homes = this.village.homes.filter((h) => h.kind === 'house');
+    this.homes = homes;
+    const spots = this.spots;
+    const street = (x, y) => this.world.nearestStreet(x, y)?.n || 'the lane';
+
+    // Walkers
+    const nWalk = Math.min(150, Math.floor(homes.length * 0.14));
+    for (let i = 0; i < nWalk; i++) {
+      const home = homes[Math.floor(r() * homes.length)];
+      const a = this.newAgent('human', home.door[0], home.door[1], { home, behavior: 'walker', lateral: (r() - 0.5) * 3.2 });
+      this.dress(a, r, 'villager');
+      a.street = street(home.door[0], home.door[1]);
+      a.speedBase = 1.15 + r() * 0.35;
+      this.planTrip(a);
+      if (r() < 0.65 && a.path) { a.pathT = r() * a.pathLen; a.state = 'walk'; }
+      else { a.state = 'inside'; a.timer = r() * 60; a.hidden.add('*'); }
+      if (r() < 0.12) this.addDog(a);
+    }
+    // Woodcutters
+    for (const b of this.village.blocks) {
+      if (r() > 0.6) continue;
+      const ang = r() * Math.PI * 2;
+      const x = b[0] + Math.cos(ang) * 0.95, y = b[1] + Math.sin(ang) * 0.95;
+      const a = this.newAgent('human', x, y, { behavior: 'woodcutter' });
+      this.dress(a, r, 'woodcutter');
+      a.street = street(x, y);
+      a.yaw = Math.atan2(b[0] - x, -(b[1] - y));
+      a.state = 'chop';
+    }
+    // Spots: market vendors, fire sitters, gossipers, kids
+    for (const s of spots) {
+      if (s.type === 'market') {
+        const a = this.newAgent('human', s.p[0], s.p[1], { behavior: 'vendor' });
+        this.dress(a, r, 'vendor');
+        a.yaw = Math.atan2(Math.cos(s.face), -Math.sin(s.face));
+        a.state = 'talk';
+        a.street = 'the market';
+        if (r() < 0.6) this.addHorse(s.p[0] + 4, s.p[1] + 3);
+      } else if (s.type === 'fire') {
+        const n = 2 + Math.floor(r() * 3);
+        const seats = [0.4, 2.3, 4.2, 1.35, 3.25].slice(0, n);
+        for (const ang of seats) {
+          const x = s.p[0] + Math.cos(ang) * 2.0, y = s.p[1] + Math.sin(ang) * 2.0;
+          const a = this.newAgent('human', x, y, { behavior: 'sitter' });
+          this.dress(a, r, 'sitter');
+          a.yaw = Math.atan2(s.p[0] - x, -(s.p[1] - y));
+          a.state = 'sit';
+          a.street = 'the fire';
+        }
+      } else if (s.type === 'well' || s.type === 'commons') {
+        // Two neighbours chatting
+        for (const k of [0, 1]) {
+          const x = s.p[0] + (k ? 0.8 : -0.8), y = s.p[1];
+          const a = this.newAgent('human', x, y, { behavior: 'gossip' });
+          this.dress(a, r, 'villager');
+          a.yaw = k ? -Math.PI / 2 : Math.PI / 2;
+          a.state = 'talk';
+          a.street = street(x, y);
+        }
+      } else if (s.type === 'play' || (s.type === 'yard' && r() < 0.5)) {
+        const n = 3 + Math.floor(r() * 3);
+        for (let i = 0; i < n; i++) {
+          const a = this.newAgent('human', s.p[0], s.p[1], { behavior: 'kid', center: s.p, radius: 3 + r() * 4, angle: r() * 6.28, dir: r() < 0.5 ? 1 : -1 });
+          this.dress(a, r, 'kid');
+          a.state = 'run';
+          a.street = 'the playground';
+        }
+      }
+    }
+
+    // Chickens, goats and horses in yards
+    for (const h of homes) {
+      const roll = r();
+      if (roll < 0.14) {
+        const n = 3 + Math.floor(r() * 4);
+        const yard = this.yardPoint(h, 6);
+        if (!yard) continue;
+        const col = pick(['#ece4d4', '#8a5a3a', '#3a3430', '#c08a50'], r);
+        for (let i = 0; i < n; i++) {
+          const a = this.newAgent('chicken', yard[0] + (r() - 0.5) * 3, yard[1] + (r() - 0.5) * 3, { anchor: yard, radius: 6 });
+          const body = C(r() < 0.7 ? col : pick(['#ece4d4', '#8a5a3a', '#3a3430'], r));
+          a.colors = this.crowds.chicken.parts.map((p) => ({ beak: C('#d8a030'), legL: C('#d8a030'), legR: C('#d8a030'), comb: C('#c0302a') }[p.name] || body));
+        }
+      } else if (roll < 0.165) {
+        const yard = this.yardPoint(h, 7);
+        if (!yard) continue;
+        const n = 2 + Math.floor(r() * 3);
+        for (let i = 0; i < n; i++) {
+          const a = this.newAgent('goat', yard[0] + (r() - 0.5) * 3, yard[1] + (r() - 0.5) * 3, { anchor: yard, radius: 6 });
+          const c = C(pick(['#d8d0c0', '#8a7a6a', '#3a3430', '#b0a080'], r));
+          a.colors = this.crowds.goat.parts.map((p) => (p.name === 'antlers' ? C('#5a5048') : c));
+          if (r() < 0.4) a.hidden.add('antlers');
+        }
+      } else if (roll < 0.185) {
+        const yard = this.yardPoint(h, 5);
+        if (yard) this.addHorse(yard[0], yard[1]);
+      }
+    }
+
+    // Deer and elk herds in the open ground; foxes and rabbits roaming.
+    const opens = [];
+    for (let i = 0; i < 4000 && opens.length < 120; i++) {
+      const x = this.world.minX + r() * (this.world.maxX - this.world.minX);
+      const y = this.world.minY + r() * (this.world.maxY - this.world.minY);
+      if (!this.world.insideBoundary(x, y) || this.world.boundaryDistance(x, y).d < 15) continue;
+      if (this.ground.isBlocked(x, y) || this.collision.blocked(x, -y, 14)) continue;
+      opens.push([x, y]);
+    }
+    this.opens = opens;
+    for (let h = 0; h < 9 && opens.length; h++) {
+      const c = opens[Math.floor(r() * opens.length)];
+      const elk = h % 3 === 2;
+      const n = elk ? 2 + Math.floor(r() * 2) : 3 + Math.floor(r() * 4);
+      for (let i = 0; i < n; i++) {
+        const p = this.openSpot(c[0], c[1], 10) || c;
+        const a = this.newAgent(elk ? 'elk' : 'deer', p[0], p[1], { anchor: c.slice(), radius: 22, state: 'graze' });
+        const buck = i === 0 || r() < 0.15;
+        if (!buck) a.hidden.add('antlers');
+        const crowd = this.crowds[a.kind];
+        const body = elk ? '#6a5440' : pick(['#8a6a4a', '#7a5c40', '#93724f'], r);
+        a.colors = crowd.parts.map((p) => C({ neck: elk ? '#4a3a2c' : body, head: elk ? '#4f3e30' : '#7a5c40', tail: elk ? '#c8b89a' : '#f0ebe0', antlers: '#d8ccb4', legFL: elk ? '#3a2e24' : '#6a5038', legFR: elk ? '#3a2e24' : '#6a5038', legBL: elk ? '#3a2e24' : '#6a5038', legBR: elk ? '#3a2e24' : '#6a5038' }[p.name] || body));
+        a.size = elk ? 1.1 + r() * 0.2 : 0.85 + r() * 0.2;
+      }
+    }
+    for (let i = 0; i < 8 && opens.length; i++) {
+      const c = opens[Math.floor(r() * opens.length)];
+      const a = this.newAgent('fox', c[0], c[1], { anchor: c.slice(), radius: 70 });
+      a.colors = this.crowds.fox.parts.map((p) => C(p.name.startsWith('leg') ? '#3a2a20' : p.name === 'tail' ? '#c86a30' : '#b5602a'));
+    }
+    for (let i = 0; i < 40 && opens.length; i++) {
+      const c = opens[Math.floor(r() * opens.length)];
+      const a = this.newAgent('rabbit', c[0], c[1], { anchor: c.slice(), radius: 15 });
+      const fur = C(pick(['#a0907a', '#e8e4dc', '#8a7a68'], r));
+      a.colors = this.crowds.rabbit.parts.map((p) => (p.name === 'tail' ? C('#f4f2ee') : fur));
+    }
+  }
+
+  yardPoint(home, dist) {
+    // Somewhere beside the house, away from the door.
+    const b = home.building;
+    const r = this.rand;
+    for (let i = 0; i < 12; i++) {
+      const ang = r() * Math.PI * 2;
+      const rad = Math.max(b.w, b.d) / 2 + dist * (0.6 + r() * 0.6);
+      const x = b.c[0] + Math.cos(ang) * rad, y = b.c[1] + Math.sin(ang) * rad;
+      if (this.world.insideBoundary(x, y) && !this.collision.blocked(x, -y, 0.5) && !this.ground.isBlocked(x, y)) return [x, y];
+    }
+    return null;
+  }
+
+  addDog(owner) {
+    const r = this.rand;
+    const a = this.newAgent('dog', owner.pos.x + 1, -owner.pos.z, { owner, behavior: 'follow' });
+    const c = C(pick(['#6a5a4a', '#3a3430', '#a08a6a', '#d8d0c0', '#8a6a4a', '#c0a070'], r));
+    const dark = c.clone().multiplyScalar(0.7);
+    a.colors = this.crowds.dog.parts.map((p) => (p.name.startsWith('ear') || p.name === 'tail' ? dark : c));
+    a.size = 0.8 + r() * 0.5;
+    owner.dog = a;
+  }
+
+  addHorse(x, y) {
+    if (this.collision.blocked(x, -y, 1.0)) return;
+    const r = this.rand;
+    const a = this.newAgent('horse', x, y, { state: 'stand' });
+    const c = C(pick(['#5a4030', '#3a2a20', '#8a7a6a', '#d0c8b8', '#6a5040', '#2a2420'], r));
+    const mane = c.clone().multiplyScalar(0.55);
+    a.colors = this.crowds.horse.parts.map((p) => (p.name === 'mane' || p.name === 'tail' ? mane : p.name.startsWith('leg') && r() < 0.3 ? C('#e8e0d0') : c));
+    this.collision.insert({ x: a.pos.x, z: a.pos.z, r: 1.0 }, a.pos.x, a.pos.z, 1.0, 'circle');
+  }
+
+  // -------------------------------------------------------------- trips
+  planTrip(a) {
+    const r = this.rand;
+    const from = a.atHome === false && a.dest ? a.dest : a.home;
+    let dest;
+    const roll = r();
+    if (a.atHome === false) dest = { door: a.home.door, road: a.home.road, home: true };
+    else if (roll < 0.45) {
+      // Visit a neighbour within ~500 m
+      let h = null;
+      for (let i = 0; i < 10; i++) {
+        const c = this.homes[Math.floor(r() * this.homes.length)];
+        if (Math.hypot(c.door[0] - a.home.door[0], c.door[1] - a.home.door[1]) < 500) { h = c; break; }
+      }
+      dest = h ? { door: h.door, road: h.road } : null;
+    } else if (roll < 0.8 && this.spots.length) {
+      const s = this.spots[Math.floor(r() * this.spots.length)];
+      dest = { door: s.p, road: s.p, spot: s };
+    }
+    if (!dest) {
+      const node = this.graph.nodes[this.graph.nearest(a.home.road[0] + (r() - 0.5) * 600, a.home.road[1] + (r() - 0.5) * 600)];
+      if (node) dest = { door: [node.x, node.y], road: [node.x, node.y] };
+    }
+    if (!dest) { a.path = null; return; }
+    const fromRoad = from.road || from.door, fromDoor = from.door;
+    const n0 = this.graph.nearest(fromRoad[0], fromRoad[1]);
+    const n1 = this.graph.nearest(dest.road[0], dest.road[1]);
+    const route = this.graph.route(n0, n1) || [];
+    const pts = [fromDoor, fromRoad, ...route, dest.road, dest.door];
+    // Drop zero-length steps and precompute lengths
+    const clean = [pts[0]];
+    for (const p of pts.slice(1)) if (Math.hypot(p[0] - clean.at(-1)[0], p[1] - clean.at(-1)[1]) > 0.3) clean.push(p);
+    if (clean.length < 2) { a.path = null; return; }
+    a.path = clean;
+    a.segLen = [];
+    let total = 0;
+    for (let i = 0; i < clean.length - 1; i++) { const l = Math.hypot(clean[i + 1][0] - clean[i][0], clean[i + 1][1] - clean[i][1]); a.segLen.push(l); total += l; }
+    a.pathLen = total;
+    a.pathT = 0;
+    a.seg = 0;
+    a.segStart = 0;
+    a.dest = dest;
+  }
+
+  pointOnPath(a, t) {
+    // Advance a.seg forward (paths are walked in order)
+    if (t < a.segStart) { a.seg = 0; a.segStart = 0; }
+    while (a.seg < a.segLen.length - 1 && t > a.segStart + a.segLen[a.seg]) { a.segStart += a.segLen[a.seg]; a.seg++; }
+    const i = a.seg, p = a.path[i], q = a.path[i + 1], l = a.segLen[i] || 1;
+    const f = Math.min(Math.max((t - a.segStart) / l, 0), 1);
+    const dx = (q[0] - p[0]) / l, dy = (q[1] - p[1]) / l;
+    // Keep to one side of the lane, except on the first and last legs (door paths).
+    const lat = i === 0 || i >= a.segLen.length - 1 ? 0 : a.lateral;
+    return [p[0] + (q[0] - p[0]) * f - dy * lat, p[1] + (q[1] - p[1]) * f + dx * lat, dx, dy];
+  }
+
+  // -------------------------------------------------------------- update
+  update(dt, cam, darkness) {
+    this.time += dt;
+    const t = this.time;
+    const camX = cam.x, camZ = cam.z;
+    const VIS = 150 * 150;
+    const night = darkness > 0.65;
+
+    // ---- humans ----
+    const visHumans = [];
+    for (const a of this.agents.human) {
+      this.updateHuman(a, dt, t, night, camX, camZ);
+      if (a.hidden.has('*')) continue;
+      const d2 = (a.pos.x - camX) ** 2 + (a.pos.z - camZ) ** 2;
+      if (d2 < VIS) visHumans.push(a);
+    }
+    this.crowds.human.draw(visHumans);
+    this.visibleHumans = visHumans;
+
+    // ---- animals ----
+    for (const kind of ['deer', 'elk', 'dog', 'horse', 'goat', 'fox', 'rabbit', 'chicken']) {
+      const vis = [];
+      const range = kind === 'chicken' || kind === 'rabbit' ? 70 * 70 : VIS;
+      for (const a of this.agents[kind]) {
+        const d2 = (a.pos.x - camX) ** 2 + (a.pos.z - camZ) ** 2;
+        if (d2 > 300 * 300 && kind !== 'dog') continue; // far-off animals just wait
+        this.updateAnimal(a, dt, t, camX, camZ, Math.sqrt(d2));
+        if (a.hidden.has('*')) continue;
+        if (d2 < range) vis.push(a);
+      }
+      this.crowds[kind].draw(vis);
+    }
+  }
+
+  setGround(a, lift = 0) {
+    a.pos.y = this.world.groundAt(a.pos.x, a.pos.z) + lift;
+  }
+
+  updateHuman(a, dt, t, night, camX, camZ) {
+    const pose = a.pose;
+    if (a.listening > 0) {
+      a.listening -= dt;
+      const want = Math.atan2(camX - a.pos.x, camZ - a.pos.z);
+      a.yaw = turnToward(a.yaw, want, dt * 4);
+      if (a.state === 'sit') humanSit(pose, t, a.seed); else humanTalk(pose, t, a.seed);
+      if (a.state !== 'sit') pose.head = [0, 0, 0];
+      return;
+    }
+    switch (a.behavior) {
+      case 'walker': {
+        if (a.state === 'inside') {
+          a.timer -= dt;
+          if (a.timer <= 0 && !(night && this.rand() < 0.8)) {
+            a.atHome = true;
+            this.planTrip(a);
+            if (a.path) { a.state = 'walk'; a.hidden.delete('*'); if (a.dog) a.dog.hidden.delete('*'); }
+            else a.timer = 30;
+          } else if (a.timer <= 0) a.timer = 60 + this.rand() * 120;
+          if (a.dog && a.state === 'inside') a.dog.hidden.add('*');
+          return;
+        }
+        if (a.state === 'walk' && !a.path) { a.state = 'inside'; a.hidden.add('*'); a.timer = 30; return; }
+        if (a.state === 'walk') {
+          a.pathT += dt * a.speedBase;
+          const [x, y, dx, dy] = this.pointOnPath(a, a.pathT);
+          a.pos.x = x; a.pos.z = -y;
+          this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.03);
+          a.yaw = turnToward(a.yaw, Math.atan2(dx, -dy), dt * 6);
+          a.phase += dt * a.speedBase * 3.4;
+          humanWalk(pose, a.phase, 1);
+          if (a.pathT >= a.pathLen) {
+            if (a.dest?.home) { a.state = 'inside'; a.hidden.add('*'); a.timer = night ? 300 + this.rand() * 600 : 20 + this.rand() * 90; a.atHome = true; }
+            else { a.state = 'linger'; a.timer = 15 + this.rand() * 50; a.atHome = false; a.chat = this.rand() < 0.5; }
+          }
+        } else if (a.state === 'linger') {
+          a.timer -= dt;
+          if (a.chat) humanTalk(pose, t, a.seed); else humanIdle(pose, t, a.seed);
+          if (a.dest?.spot?.face !== undefined && a.dest.spot.type === 'market') a.yaw = turnToward(a.yaw, Math.atan2(-Math.cos(a.dest.spot.face), Math.sin(a.dest.spot.face)), dt);
+          if (a.timer <= 0) { a.atHome = false; this.planTrip(a); a.state = a.path ? 'walk' : 'linger'; a.timer = 20; }
+        }
+        return;
+      }
+      case 'woodcutter':
+        if (night) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        this.setGround(a);
+        if ((t + a.seed) % 40 < 8) humanIdle(pose, t, a.seed); else humanChop(pose, t + a.seed);
+        return;
+      case 'vendor':
+        if (night) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        this.setGround(a);
+        if ((t + a.seed) % 14 < 6) humanTalk(pose, t, a.seed); else humanIdle(pose, t, a.seed);
+        return;
+      case 'sitter':
+        a.pos.y = this.world.groundAt(a.pos.x, a.pos.z) - 0.5 * a.size;
+        humanSit(pose, t, a.seed);
+        return;
+      case 'gossip':
+        if (night) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        this.setGround(a);
+        if ((t * 0.3 + a.seed) % 2 < 1) humanTalk(pose, t, a.seed); else humanIdle(pose, t, a.seed);
+        return;
+      case 'kid': {
+        if (night) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        const runFor = (t + a.seed) % 12;
+        if (runFor < 9) {
+          a.angle += (dt * 2.6 * a.dir) / a.radius;
+          const x = a.center[0] + Math.cos(a.angle) * a.radius, y = a.center[1] + Math.sin(a.angle) * a.radius;
+          const dx = x - a.pos.x, dz = -y - a.pos.z;
+          a.pos.x = x; a.pos.z = -y;
+          if (dx || dz) a.yaw = Math.atan2(dx, dz);
+          a.phase += dt * 9;
+          this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.06);
+          humanWalk(pose, a.phase, 1, true);
+        } else {
+          this.setGround(a);
+          humanIdle(pose, t, a.seed);
+          pose.armL = [-2.6, 0, 0.3 + Math.sin(t * 8) * 0.2]; // waving
+        }
+        return;
+      }
+      default:
+        humanIdle(pose, t, a.seed);
+    }
+  }
+
+  updateAnimal(a, dt, t, camX, camZ, camDist) {
+    const pose = a.pose;
+    const kind = a.kind;
+    const quad = kind !== 'chicken' && kind !== 'rabbit';
+
+    if (kind === 'dog' && a.owner) {
+      const o = a.owner;
+      a.hidden = o.hidden.has('*') ? new Set(['*']) : new Set();
+      if (o.hidden.has('*')) return;
+      const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
+      const tx = o.pos.x - fx * 1.4 + fz * 0.9, tz = o.pos.z - fz * 1.4 - fx * 0.9;
+      const dx = tx - a.pos.x, dz = tz - a.pos.z, d = Math.hypot(dx, dz);
+      if (d > 30) { a.pos.x = tx; a.pos.z = tz; }
+      const sp = d > 0.4 ? Math.min(d * 2.5, 5) : 0;
+      if (sp > 0.1) {
+        a.pos.x += (dx / d) * sp * dt; a.pos.z += (dz / d) * sp * dt;
+        a.yaw = turnToward(a.yaw, Math.atan2(dx, dz), dt * 8);
+        a.phase += dt * sp * 5;
+        quadWalk(pose, a.phase, 1, sp > 2.5);
+        pose.tail = [-0.9, Math.sin(t * 14) * 0.5, 0];
+      } else {
+        quadIdle(pose, t, a.seed, false);
+        pose.tail = [-0.9, Math.sin(t * 10) * 0.4, 0];
+      }
+      this.setGround(a);
+      return;
+    }
+
+    if (kind === 'horse') {
+      this.setGround(a);
+      quadIdle(pose, t, a.seed, (t + a.seed) % 30 < 12);
+      pose.tail = [0.2, Math.sin(t * 1.5 + a.seed) * 0.35, 0];
+      return;
+    }
+
+    // Wanderers: deer, elk, goats, foxes, rabbits, chickens
+    const skittish = { deer: 22, elk: 18, fox: 20, rabbit: 9, chicken: 2.5, goat: 3 }[kind];
+    const runSpeed = { deer: 8, elk: 7, fox: 6, rabbit: 5, chicken: 2.5, goat: 2.5 }[kind];
+    const walkSpeed = { deer: 1.1, elk: 1.0, fox: 1.8, rabbit: 1.6, chicken: 0.6, goat: 0.7 }[kind];
+    if (camDist < skittish && a.state !== 'flee') {
+      a.state = 'flee';
+      a.timer = kind === 'chicken' || kind === 'goat' ? 1.2 : 3 + this.rand();
+      const away = Math.atan2(a.pos.x - camX, a.pos.z - camZ) + (this.rand() - 0.5) * 0.6;
+      a.target = [a.pos.x + Math.sin(away) * 40, a.pos.z + Math.cos(away) * 40];
+    }
+    a.timer -= dt;
+    let moving = false, speed = 0;
+    if (a.state === 'flee' || a.state === 'move') {
+      speed = a.state === 'flee' ? runSpeed : walkSpeed;
+      const dx = a.target[0] - a.pos.x, dz = a.target[1] - a.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.5 || a.timer <= 0) {
+        if (a.state === 'flee' && kind !== 'chicken' && kind !== 'goat') { a.anchor = [a.pos.x, -a.pos.z]; }
+        a.state = 'graze';
+        a.timer = 3 + this.rand() * 10;
+      } else {
+        let step = speed * dt;
+        // Rabbits hop: move only during the hop phase.
+        if (kind === 'rabbit') { a.phase += dt * (a.state === 'flee' ? 10 : 6); step *= Math.max(0, Math.sin(a.phase)) * 2; }
+        const nx = a.pos.x + (dx / d) * step, nz = a.pos.z + (dz / d) * step;
+        const p = { x: nx, z: nz };
+        const hit = this.collision.resolve(p, kind === 'elk' || kind === 'deer' ? 0.6 : 0.25);
+        const ly = -p.z;
+        if (!this.world.insideBoundary(p.x, ly) || this.world.boundaryDistance(p.x, ly).d < 4) {
+          a.state = 'graze'; a.timer = 2;
+        } else {
+          a.pos.x = p.x; a.pos.z = p.z;
+          if (hit && a.state === 'move') a.timer = Math.min(a.timer, 0.5);
+        }
+        a.yaw = turnToward(a.yaw, Math.atan2(dx, dz), dt * 6);
+        moving = true;
+      }
+    } else if (a.timer <= 0) {
+      // Pick a new nearby spot to wander to
+      const ang = this.rand() * Math.PI * 2, rad = this.rand() * a.radius;
+      a.target = [a.anchor[0] + Math.cos(ang) * rad, -(a.anchor[1] + Math.sin(ang) * rad)];
+      a.state = 'move';
+      a.timer = 12;
+    }
+
+    this.setGround(a);
+    if (kind === 'chicken') {
+      if (moving) {
+        a.phase += dt * 14;
+        pose.legL = [Math.sin(a.phase) * 0.6, 0, 0]; pose.legR = [-Math.sin(a.phase) * 0.6, 0, 0];
+        pose.body = [0, 0, 0]; pose.head = [Math.sin(a.phase * 0.5) * 0.2, 0, 0];
+      } else {
+        const peck = Math.sin(t * 5 + a.seed) > 0.6;
+        pose.body = [peck ? 0.5 : 0, 0, 0];
+        pose.head = [peck ? 0.9 : Math.sin(t + a.seed) * 0.2, Math.sin(t * 0.7 + a.seed) * 0.6, 0];
+        pose.legL = [peck ? -0.5 : 0, 0, 0]; pose.legR = [peck ? -0.5 : 0, 0, 0];
+      }
+      return;
+    }
+    if (kind === 'rabbit') {
+      const hop = moving ? Math.max(0, Math.sin(a.phase)) : 0;
+      a.pos.y += hop * 0.18;
+      pose.body = [moving ? -Math.sin(a.phase) * 0.3 : 0, 0, 0];
+      pose.legB = [moving ? -Math.sin(a.phase) * 0.8 : 0, 0, 0];
+      pose.earL = [-0.2, 0, 0.15 + Math.sin(t * 2 + a.seed) * 0.1]; pose.earR = [-0.2, 0, -0.15];
+      pose.head = [moving ? 0 : Math.sin(t * 3 + a.seed) * 0.1 + 0.2, 0, 0];
+      return;
+    }
+    if (quad) {
+      if (moving) {
+        a.phase += dt * speed * (kind === 'fox' ? 4 : 2.4) / (a.size || 1);
+        quadWalk(pose, a.phase, 1, a.state === 'flee');
+      } else {
+        const grazing = a.state === 'graze' && camDist > skittish * 1.6 && (t * 0.1 + a.seed) % 1 < 0.7;
+        quadIdle(pose, t, a.seed, grazing && kind !== 'fox');
+        if (!grazing && camDist < skittish * 1.6) {
+          // Alert: look at the player
+          const look = Math.atan2(camX - a.pos.x, camZ - a.pos.z) - a.yaw;
+          pose.neck = [0.15, 0, 0];
+          pose.head = [-0.15, THREE.MathUtils.clamp(wrapAngle(look), -1.2, 1.2), 0];
+        }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------- interaction
+  /** Closest villager in front of the camera, within reach. */
+  talkTarget(cam, dir) {
+    let best = null, bestScore = Infinity;
+    for (const a of this.visibleHumans || []) {
+      const dx = a.pos.x - cam.x, dz = a.pos.z - cam.z, d = Math.hypot(dx, dz);
+      if (d > 4.5 || d < 0.1) continue;
+      const dot = (dx * dir.x + dz * dir.z) / d;
+      if (dot < 0.8) continue;
+      const score = d * (2 - dot);
+      if (score < bestScore) { bestScore = score; best = a; }
+    }
+    return best;
+  }
+
+  greet(a) {
+    const r = this.rand;
+    const pool = (LINES[a.role] && r() < 0.6 ? LINES[a.role] : LINES.any);
+    a.listening = 6;
+    return pick(pool, r).replace('{street}', a.street || 'the lane');
+  }
+
+  roleLabel(a) {
+    return { woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager' }[a.role] || 'Villager';
+  }
+
+  firesNear(x, z, r) {
+    return this.village.fires.filter((f) => Math.hypot(f.x - x, f.z - z) < r);
+  }
+}
+
+function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function turnToward(cur, want, maxStep) {
+  const d = wrapAngle(want - cur);
+  return cur + THREE.MathUtils.clamp(d, -maxStep, maxStep);
+}

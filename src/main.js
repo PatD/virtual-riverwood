@@ -1,0 +1,182 @@
+import * as THREE from 'three';
+import './style.css';
+import { loadWorldData } from './world/data.js';
+import { GroundMap } from './world/groundmap.js';
+import { buildTerrain } from './world/terrain.js';
+import { Atmosphere } from './world/atmosphere.js';
+import { FogWall } from './world/fogwall.js';
+import { makeMaterials } from './world/textures.js';
+import { Village } from './world/houses.js';
+import { buildVegetation } from './world/vegetation.js';
+import { buildCommons } from './world/commons.js';
+import { Collision } from './world/collision.js';
+import { Effects } from './world/effects.js';
+import { Life } from './life/life.js';
+import { Player } from './player.js';
+import { HUD } from './hud.js';
+import { Soundscape } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const bar = $('loading-bar'), text = $('loading-text'), enter = $('enter'), title = $('title');
+let tStep = performance.now();
+const step = async (frac, msg) => {
+  if (import.meta.env.DEV) console.info(`[load] ${(performance.now() - tStep).toFixed(0)} ms, next: ${msg}`);
+  tStep = performance.now();
+  bar.style.width = `${Math.round(frac * 100)}%`;
+  text.textContent = msg;
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+};
+
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2000);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+async function init() {
+  await step(0.05, 'Reading the old maps…');
+  const world = await loadWorldData((f) => (bar.style.width = `${f * 100}%`));
+
+  await step(0.32, 'Painting the snowfields…');
+  const ground = new GroundMap(world);
+  const materials = makeMaterials();
+
+  await step(0.42, 'Raising the longhouses…');
+  const village = new Village(world, ground, materials);
+  scene.add(village.build());
+
+  await step(0.6, 'Setting up the market…');
+  const commons = buildCommons(world, ground, village, materials);
+  scene.add(commons.group);
+
+  await step(0.68, 'Planting the pines…');
+  const trees = buildVegetation(world, ground, village);
+  scene.add(trees);
+
+  await step(0.78, 'Letting the snow settle…');
+  scene.add(buildTerrain(world, ground.texture()));
+  const atmosphere = new Atmosphere(scene, renderer);
+  const fogwall = new FogWall(scene, world);
+  const collision = new Collision(village.colliders, village.circles);
+  const effects = new Effects(scene, village, materials);
+
+  await step(0.88, 'Waking the villagers…');
+  const life = new Life(scene, world, village, commons.spots, collision, ground);
+
+  const player = new Player(camera, canvas, world, collision);
+  const hud = new HUD(world);
+  const sound = new Soundscape();
+  player.onStep = (run) => sound.step(run);
+  let wallToast = 0;
+  player.onWall = () => {
+    if (wallToast <= 0) { hud.flash('The mist is too thick to go any further.'); wallToast = 8; }
+  };
+
+  // Start beside a commons fire, looking at it.
+  const fire = commons.spots.find((s) => s.type === 'fire') || { p: [0, 0] };
+  const start = [fire.p[0] - 9, fire.p[1] - 6];
+  player.placeAt(start[0], start[1], Math.atan2(-(fire.p[0] - start[0]), (fire.p[1] - start[1])));
+
+  // Distance-cull merged chunks and tree instances
+  const cullables = [];
+  scene.traverse((o) => {
+    if ((o.isMesh || o.isInstancedMesh) && o.geometry?.boundingSphere && !o.userData.center && o.parent && (o.parent.parent?.name === 'village' || o.parent.name === 'vegetation')) {
+      o.userData.center = o.geometry.boundingSphere.center.clone();
+    }
+    if (o.userData.center) cullables.push(o);
+  });
+
+  await step(1, 'Riverwood awaits.');
+  enter.disabled = false;
+  enter.textContent = 'Enter the village';
+  renderer.compile(scene, camera);
+
+  let started = false;
+  enter.addEventListener('click', () => {
+    started = true;
+    sound.start();
+    title.classList.add('hidden');
+    hud.show();
+    player.lock();
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === canvas) title.classList.add('hidden');
+    else if (started && $('map').hidden) {
+      title.classList.remove('hidden');
+      enter.textContent = 'Return to the village';
+      text.textContent = 'Paused';
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!player.locked) return;
+    if (e.code === 'KeyE') {
+      const a = life.talkTarget(camera.position, player.forward);
+      if (a) hud.say(a.name, life.greet(a));
+    } else if (e.code === 'KeyM') {
+      hud.toggleMap(player);
+    } else if (e.code === 'KeyT') {
+      atmosphere.hour = (atmosphere.hour + 1) % 24;
+      hud.flash('You wait for an hour to pass.', 2);
+    } else if (e.code === 'KeyV') {
+      hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5);
+    }
+  });
+
+  const timer = new THREE.Timer();
+  let frame = 0;
+  const loop = () => {
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.05);
+    frame++;
+    if (started) {
+      atmosphere.hour = (atmosphere.hour + dt / 120) % 24; // one hour every two minutes
+      if (!window.riverwood?.freeCam) player.update(dt);
+      wallToast -= dt;
+    }
+    const near = Math.max(0, 1 - player.wallDist / 45);
+    atmosphere.extraFog = near * near * 0.035;
+    atmosphere.update(dt, camera.position);
+    fogwall.update(dt, scene.fog.color);
+    effects.update(dt, camera.position, atmosphere.darkness, scene.fog);
+    life.update(dt, camera.position, atmosphere.darkness);
+    if (started) {
+      hud.update(dt, player, atmosphere.hour);
+      if (frame % 6 === 0) hud.setPrompt(life.talkTarget(camera.position, player.forward), 'Villager');
+      const fires = village.fires;
+      let fd = Infinity;
+      for (const f of fires) fd = Math.min(fd, Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
+      sound.setFireDistance(fd);
+      if (!$('map').hidden && frame % 10 === 0) hud.drawMap(player);
+    }
+    if (frame % 15 === 0) {
+      for (const o of cullables) {
+        const c = o.userData.center;
+        o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 460;
+      }
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  };
+  loop();
+
+  // Handy for debugging in the console.
+  window.riverwood = { world, village, life, player, atmosphere, scene, renderer, camera, hud };
+}
+
+init().catch((e) => {
+  console.error(e);
+  text.textContent = 'Something went wrong loading Riverwood. Try refreshing the page.';
+});
