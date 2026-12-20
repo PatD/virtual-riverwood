@@ -1,0 +1,154 @@
+// Loads the baked Riverwood layout and terrain, and offers lookups the rest of
+// the world uses: ground height, distance to the fog wall, nearest street.
+//
+// Layout coordinates are metres with x = east, y = north. In the 3D scene we use
+// X = east, Z = -north, Y = up, so a layout point [x, y] sits at (x, h, -y).
+
+const base = import.meta.env.BASE_URL;
+
+export async function loadWorldData(onProgress = () => {}) {
+  const layoutRes = await fetch(`${base}data/riverwood.json`);
+  const layout = await layoutRes.json();
+  onProgress(0.15);
+  const heightRes = await fetch(`${base}data/${layout.terrain.file}`);
+  const heights = new Uint16Array(await heightRes.arrayBuffer());
+  onProgress(0.3);
+  return new WorldData(layout, heights);
+}
+
+export class WorldData {
+  constructor(layout, heights) {
+    this.layout = layout;
+    const t = layout.terrain;
+    this.t = t;
+    this.cols = t.cols;
+    this.rows = t.rows;
+    this.heights = new Float32Array(heights.length);
+    // Store heights relative to the lowest point so the scene stays near y = 0.
+    for (let i = 0; i < heights.length; i++) this.heights[i] = heights[i] * t.unit;
+    this.minX = t.minX;
+    this.minY = t.minY;
+    this.maxX = t.minX + (t.cols - 1) * t.step;
+    this.maxY = t.minY + (t.rows - 1) * t.step;
+    this.boundary = layout.boundary;
+    this.flats = []; // areas flattened for buildings: {cx, cy, r, h}
+    this.buildIndexes();
+  }
+
+  // ---------- terrain ----------
+  rawHeight(x, y) {
+    const t = this.t;
+    const fx = Math.min(Math.max((x - t.minX) / t.step, 0), t.cols - 1.001);
+    const fy = Math.min(Math.max((y - t.minY) / t.step, 0), t.rows - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fy);
+    const ax = fx - i, ay = fy - j;
+    const h = this.heights, c = t.cols;
+    const a = h[j * c + i], b = h[j * c + i + 1], d = h[(j + 1) * c + i], e = h[(j + 1) * c + i + 1];
+    return (a * (1 - ax) + b * ax) * (1 - ay) + (d * (1 - ax) + e * ax) * ay;
+  }
+
+  /** Ground height at layout point (x = east, y = north). */
+  heightAt(x, y) {
+    return this.rawHeight(x, y);
+  }
+
+  /** Ground height at a scene position (X, Z). */
+  groundAt(X, Z) {
+    return this.rawHeight(X, -Z);
+  }
+
+  // ---------- boundary ----------
+  insideBoundary(x, y) {
+    const poly = this.boundary;
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  /** Signed distance to the fog wall: positive inside, negative outside. Also returns the closest point. */
+  boundaryDistance(x, y, out = {}) {
+    const poly = this.boundary;
+    let best = Infinity, bx = 0, by = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+      const px = a[0] + t * dx, py = a[1] + t * dy;
+      const d = Math.hypot(x - px, y - py);
+      if (d < best) { best = d; bx = px; by = py; }
+    }
+    out.d = this.insideBoundary(x, y) ? best : -best;
+    out.x = bx; out.y = by;
+    return out;
+  }
+
+  // ---------- streets ----------
+  buildIndexes() {
+    // Bucket named road segments on a 50 m grid for quick "where am I" lookups.
+    this.cell = 50;
+    this.roadGrid = new Map();
+    for (const r of this.layout.roads) {
+      if (!r.n) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = r.pts[i], b = r.pts[i + 1];
+        const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / this.cell) + 1;
+        for (let s = 0; s <= steps; s++) {
+          const x = a[0] + ((b[0] - a[0]) * s) / steps, y = a[1] + ((b[1] - a[1]) * s) / steps;
+          const key = `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)}`;
+          let list = this.roadGrid.get(key);
+          if (!list) this.roadGrid.set(key, (list = new Set()));
+          list.add({ r, i });
+        }
+      }
+    }
+  }
+
+  nearestStreet(x, y, maxDist = 40) {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell);
+    let best = null, bestD = maxDist;
+    for (let gx = cx - 1; gx <= cx + 1; gx++)
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.roadGrid.get(`${gx},${gy}`);
+        if (!list) continue;
+        for (const { r, i } of list) {
+          const a = r.pts[i], b = r.pts[i + 1];
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+          const d = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+          const weight = r.t === 'footway' || r.t === 'cycleway' ? 8 : 0; // prefer real streets
+          if (d + weight < bestD) { bestD = d + weight; best = r; }
+        }
+      }
+    return best;
+  }
+}
+
+// ---------- small shared helpers ----------
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function polyCentroid(pts) {
+  let x = 0, y = 0;
+  for (const p of pts) { x += p[0]; y += p[1]; }
+  return [x / pts.length, y / pts.length];
+}
