@@ -106,6 +106,59 @@ export class Soundscape {
     src.start(t); src.stop(t + 0.25);
   }
 
+  /** One wingbeat: a soft low whump of air. strength 0..1. */
+  flap(strength = 0.7) {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = this.noiseSource();
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(380 + Math.random() * 80, t);
+    bp.frequency.exponentialRampToValueAtTime(160, t + 0.2);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5 * strength, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t); src.stop(t + 0.3);
+  }
+
+  /** A raven's call: two hoarse, falling "kraa"s. */
+  caw() {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    for (let i = 0; i < 2; i++) {
+      const t = ctx.currentTime + i * 0.32;
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520 - i * 30, t);
+      o.frequency.exponentialRampToValueAtTime(330, t + 0.22);
+      const rough = this.noiseSource();
+      const rg = ctx.createGain(); rg.gain.value = 0.6;
+      const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 1300; f1.Q.value = 3;
+      const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 2400; f2.Q.value = 4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.32, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      o.connect(f1); o.connect(f2); rough.connect(rg).connect(f1);
+      f1.connect(g); f2.connect(g); g.connect(this.master);
+      o.start(t); o.stop(t + 0.3); rough.start(t); rough.stop(t + 0.3);
+    }
+  }
+
+  /** Rushing air while flying: level 0 (on the ground) to 1 (diving fast). */
+  setFlight(level) {
+    if (!this.ctx) return;
+    if (!this.airGain) {
+      const ctx = this.ctx, src = this.noiseSource();
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+      this.airGain = ctx.createGain(); this.airGain.gain.value = 0;
+      src.connect(hp).connect(lp).connect(this.airGain).connect(this.master);
+      src.start();
+    }
+    this.airGain.gain.setTargetAtTime(level * 0.3, this.ctx.currentTime, 0.25);
+  }
+
   /** A wooden door: a short creak of the hinge, then (closing) a low thud and latch click. */
   door(closing = false) {
     if (!this.ctx || !this.enabled) return;

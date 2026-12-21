@@ -89,6 +89,9 @@ h1 {
 #clock { display: flex; flex-direction: column; align-items: center; text-shadow: var(--shadow); line-height: 1.25; }
 #clock-time { font-family: 'Cinzel', serif; font-size: 17px; letter-spacing: 0.06em; color: var(--bone); }
 #clock-weather { font-style: italic; font-size: 14px; color: var(--bone-dim); }
+#altitude { font-family: 'Cinzel', serif; font-size: 14px; letter-spacing: 0.08em; color: var(--bone); text-shadow: var(--shadow); text-align: center; }
+#altitude::before { content: 'Aloft · '; color: var(--bone-dim); }
+#altitude[hidden] { display: none; }
 #hud.indoors #minimap, #hud.indoors #compass,
 #hud.map-open #corner, #hud.map-open #compass, #hud.map-open #crosshair, #hud.map-open #prompt { opacity: 0; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(233, 226, 208, 0.55); }
@@ -183,7 +186,7 @@ h1 {
 }
 #touch .buttons {
   position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom));
-  display: grid; grid-template-columns: auto auto; grid-template-areas: 'use use' 'map jump'; gap: 12px; align-items: end;
+  display: grid; grid-template-columns: auto auto auto; grid-template-areas: 'use use use' 'raven map jump'; gap: 12px; align-items: end;
 }
 #touch button {
   font-family: 'Cinzel', serif; font-size: 14px; letter-spacing: 0.06em; color: var(--bone);
@@ -193,6 +196,7 @@ h1 {
 #touch button:active { background: rgba(224, 164, 88, 0.35); }
 #touch [data-act="jump"] { grid-area: jump; width: 78px; height: 78px; }
 #touch [data-act="map"] { grid-area: map; }
+#touch [data-act="raven"] { grid-area: raven; }
 #touch [data-act="use"] {
   grid-area: use; justify-self: end; width: auto; height: 48px; padding: 0 22px; border-radius: 24px;
   border-color: var(--ember); color: var(--ember); background: rgba(30, 22, 14, 0.6);

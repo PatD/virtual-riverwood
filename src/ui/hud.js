@@ -21,6 +21,7 @@ export class HUD {
     this.toast = $('toast');
     this.clockTime = $('clock-time');
     this.clockWeather = $('clock-weather');
+    this.altitudeEl = $('altitude');
     this.mapCanvas = $('map');
     this.mini = $('minimap');
     this.travelVeil = $('travel');
@@ -98,7 +99,11 @@ export class HUD {
       it.el.style.left = `${W / 2 + (rel / 80) * (W / 2)}px`;
     }
 
-    if (!this.indoors) {
+    // Flying: the height above the ground, and no street names from up high.
+    const flying = !!player.flying;
+    if (this.altitudeEl.hidden === flying) this.altitudeEl.hidden = !flying;
+    if (flying) this.altitudeEl.textContent = `${Math.round(player.altitude / 0.3048).toLocaleString('en-US')} ft`;
+    if (!this.indoors && !(flying && player.altitude > 60)) {
       const name = this.world.nearestStreet(px, py, 30)?.n || null;
       if (name !== this.lastStreet) {
         this.lastStreet = name;
