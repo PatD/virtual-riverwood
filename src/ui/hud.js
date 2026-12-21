@@ -347,6 +347,29 @@ export class HUD {
   }
 
   // ---------------------------------------------------------------- travel
+  /**
+   * Stepping through a door: a quick blink to the room's own light (no caption),
+   * about half a second end to end, so the door swing carries the moment.
+   */
+  async doorway(midway, { dark = true } = {}) {
+    const v = this.travelVeil;
+    v.querySelector('p').textContent = '';
+    v.classList.toggle('dark', dark);
+    v.classList.add('door');
+    v.hidden = false;
+    v.classList.remove('clear');
+    void v.offsetWidth;
+    v.classList.add('in');
+    await wait(180);
+    midway();
+    await wait(60);
+    v.classList.remove('in');
+    v.classList.add('clear');
+    await wait(380);
+    v.hidden = true;
+    v.classList.remove('clear', 'door');
+  }
+
   /** Snow-blind whiteout while the player is moved. Resolves once you can see again. */
   async whiteout(midway, caption, { dark = false } = {}) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

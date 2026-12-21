@@ -8,6 +8,8 @@ import { barrel, crate } from './props.js';
 import { Crowd, humanParts } from '../life/rig.js';
 import { humanIdle, humanSit, humanTalk, NAMES_F, NAMES_M } from '../life/life.js';
 
+const DOOR_SWING = 1.75; // radians the front door opens into the room
+
 // Building interiors. Each one is built on demand in its own small scene when
 // you step through a door: a log-walled room sized from the real footprint,
 // lit by its hearth, furnished for whoever lives or trades there, with the
@@ -138,6 +140,17 @@ export class Interiors {
       group.add(p);
       this.daylights.push(p);
     }
+    // The front door on its hinge: it starts open (you just came through) and swings shut.
+    const leafKit = new MeshKit(), gap = 1.4;
+    leafKit.box('plank', gap, 2.3, 0.1, mat4(gap / 2, 1.15, 0), '#6a4e38');
+    for (const y of [0.5, 1.7]) leafKit.box('iron', gap - 0.1, 0.07, 0.03, mat4(gap / 2 + 0.05, y, -0.06), '#2e2e2e');
+    leafKit.cylinder('iron', 0.08, 0.08, 0.02, 8, mat4(gap - 0.25, 1.1, -0.07, 0, -Math.PI / 2), '#2e2e2e', { caps: false });
+    const pivot = new THREE.Group();
+    pivot.position.set(doorX - gap / 2, 0, D / 2 + 0.1);
+    pivot.add(leafKit.build(this.materials, { castShadow: this.shadows, receiveShadow: this.shadows }));
+    group.add(pivot);
+    this.door = { pivot, open: 1, target: 0 };
+    pivot.rotation.y = DOOR_SWING;
     this.scene.add(group);
 
     // Household or shopkeepers
@@ -160,8 +173,16 @@ export class Interiors {
     };
   }
 
+  /** Swing the front door open (on the way out). Resolves once it is mostly open. */
+  openDoor() {
+    if (!this.door) return Promise.resolve();
+    this.door.target = 1;
+    return new Promise((r) => setTimeout(r, 320));
+  }
+
   leave() {
     if (!this.room) return;
+    this.door = null;
     this.scene.remove(this.room.group);
     this.room.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material?.map?.isCanvasTexture) { o.material.map.dispose(); o.material.dispose(); } });
     this.room = null;
@@ -208,6 +229,13 @@ export class Interiors {
 
   update(dt, t, cam, hour = 12) {
     if (!this.room) return;
+    // The door swings with a little ease-out, like a heavy leaf on iron hinges.
+    if (this.door) {
+      const d = this.door, step = dt / 0.45;
+      d.open = d.target > d.open ? Math.min(d.target, d.open + step) : Math.max(d.target, d.open - step);
+      const e = d.target > 0.5 ? 1 - (1 - d.open) ** 2 : d.open ** 2;
+      d.pivot.rotation.y = DOOR_SWING * e;
+    }
     // Fires flicker; lanterns barely do.
     for (const l of this.lightObjs) {
       const k = l.fire ? 0.82 + Math.sin(t * 9 + l.seed) * 0.08 + Math.sin(t * 23 + l.seed * 3) * 0.06 + Math.sin(t * 2.3 + l.seed) * 0.04 : 0.97 + Math.sin(t * 5 + l.seed) * 0.02;
@@ -244,10 +272,8 @@ export class Interiors {
     const lw = doorX - gap / 2 + W / 2, rw = W / 2 - doorX - gap / 2;
     if (lw > 0.05) wall(-W / 2 + lw / 2, D / 2 + 0.15, lw, 0.3);
     if (rw > 0.05) wall(W / 2 - rw / 2, D / 2 + 0.15, rw, 0.3);
-    // The door itself, shut behind you, with iron straps and a ring.
-    kit.box('plank', gap, 2.3, 0.1, M(root, doorX, 1.15, D / 2 + 0.1), '#6a4e38');
-    for (const y of [0.5, 1.7]) kit.box('iron', gap - 0.1, 0.07, 0.03, M(root, doorX, y, D / 2 + 0.04), '#2e2e2e');
-    kit.cylinder('iron', 0.08, 0.08, 0.02, 8, M(root, doorX + 0.45, 1.1, D / 2 + 0.03, 0, Math.PI / 2), '#2e2e2e', { caps: false });
+    // The door itself hangs on its own hinge (built in enter()) so it can swing.
+    kit.box('plank', gap + 0.2, 0.08, 0.3, M(root, doorX, 0.04, D / 2 + 0.1), '#4e3a2a'); // threshold
     kit.box('wood', gap + 0.4, H - 2.3, 0.32, M(root, doorX, 2.3 + (H - 2.3) / 2, D / 2 + 0.15), '#7e6248');
     solid(doorX, D / 2 + 0.3, gap, 0.2);
     // A darker, worn track in the boards from the door into the room.

@@ -158,6 +158,8 @@ h1 {
 #travel.in p { opacity: 1; transform: none; transition: opacity 0.5s 0.4s, transform 0.9s 0.4s ease-out; }
 #travel.clear { opacity: 0; transition: opacity 0.9s ease-out; }
 #travel.clear p { opacity: 0; transition: opacity 0.3s; }
+#travel.door.in { transition: opacity 0.18s ease-in; }
+#travel.door.clear { transition: opacity 0.38s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   #travel { opacity: 1; }
   #travel p { opacity: 1; transform: none; }

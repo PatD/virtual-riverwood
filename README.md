@@ -176,6 +176,20 @@ shops get a storeroom at the back. Daylight spills in at the windows and fades
 with the hour, the panes go dark at night, and the main fire casts real shadows
 (desktop only; phones skip indoor shadows to keep the frame rate).
 
+## Finishing touches
+
+- **Doors** swing. Going in is a half-second blink with a creak and a thud,
+  and the door is still closing behind you when you turn around. Going out, it
+  swings open onto the snow first.
+- **Log corners** are notched: on desktop the wall logs cross at each corner
+  and their ends stick out course by course (phones keep square posts).
+- **Winter sky light.** A small stand-in sky is baked into an environment map
+  whenever the hour or cloud cover changes, so walls pick up sky blue from
+  above and snow glare from below.
+- **Sharper textures.** On desktop the timber, stone and roof textures are
+  painted at twice the resolution (1024 px) with fine grain added; phones keep
+  512 px to save memory.
+
 ## Art direction
 
 The look is an original Nordic-frontier style inspired by classic snowy fantasy villages: dark log walls on fieldstone footings, steep thatch and shingle roofs under heavy snow, crossed gable boards, smoking chimneys, fur-clad villagers, pines, mist and low winter sun. It doesn't use or recreate any game's assets, characters, names or locations.

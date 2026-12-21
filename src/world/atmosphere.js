@@ -65,6 +65,7 @@ export class Atmosphere {
 
     this.buildSky();
     this.buildSnow();
+    this.buildEnvironment();
     this.update(0, new THREE.Vector3());
   }
 
@@ -77,6 +78,56 @@ export class Atmosphere {
       windDir: w.windDir ? w.windDir.clone() : this.target.windDir,
       fog: w.fog ?? this.target.fog,
     };
+  }
+
+  /**
+   * Image-based light: a small stand-in sky (gradient, cloud grey, a sun glow
+   * and bright snow underfoot) is prefiltered into an environment map. Every
+   * standard material then picks up soft sky light from above, cold bounce
+   * from the snow below and a faint sheen toward the sun, which a hemisphere
+   * light alone cannot do. Re-baked only when the light has changed enough.
+   */
+  buildEnvironment() {
+    this.envUniforms = {
+      top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() },
+    };
+    this.envScene = new THREE.Scene();
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+      uniforms: this.envUniforms, side: THREE.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunColor;
+        varying vec3 vDir;
+        void main(){
+          vec3 d = normalize(vDir);
+          vec3 sky = mix(horizon, top, pow(max(d.y, 0.0), 0.5));
+          vec3 col = d.y >= 0.0 ? sky : mix(horizon, ground, smoothstep(0.0, -0.25, d.y));
+          col += sunColor * pow(max(dot(d, sunDir), 0.0), 24.0) * 1.5;
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    })));
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envKey = null;
+    this.scene.environmentIntensity = 0.55;
+  }
+
+  updateEnvironment(k, sunDir, overcast, night) {
+    const key = [this.hour.toFixed(1), overcast.toFixed(1)].join();
+    if (key === this.envKey || !this.renderer) return;
+    this.envKey = key;
+    const u = this.envUniforms;
+    const grey = new THREE.Color(0xa4acb6).multiplyScalar(1 - night * 0.85);
+    u.top.value.copy(k.top).lerp(grey, overcast * 0.7).multiplyScalar(k.ambI);
+    u.horizon.value.copy(k.horizon).lerp(grey, overcast * 0.5).multiplyScalar(k.ambI);
+    // Snow throws back what falls on it: sun plus sky, blue-white
+    u.ground.value.setRGB(0.78, 0.82, 0.9).multiplyScalar(k.ambI * 0.55 + k.sunI * (1 - overcast * 0.8) * 0.25);
+    u.sunDir.value.copy(sunDir);
+    u.sunColor.value.copy(k.sun).multiplyScalar(night > 0.9 ? 0 : (1 - overcast * 0.85));
+    const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 50);
+    this.envTarget?.dispose();
+    this.envTarget = rt;
+    this.scene.environment = rt.texture;
   }
 
   buildSky() {
@@ -300,7 +351,9 @@ export class Atmosphere {
     this.sun.color.copy(k.sun).lerp(new THREE.Color(0xdde4ec), overcast * 0.6);
     // Clouds soften direct sun and lift the ambient fill a little
     this.sun.intensity = k.sunI * (1 - overcast * 0.8);
-    this.hemi.intensity = k.ambI * (1 + overcast * 0.25);
+    // The environment map now carries most of the sky fill; the hemisphere light just tops it up.
+    this.hemi.intensity = k.ambI * (1 + overcast * 0.25) * 0.55;
+    this.updateEnvironment(k, sunDir, overcast, night);
     this.hemi.color.copy(k.horizon).lerp(new THREE.Color(night > 0.5 ? 0x8aa0c8 : 0xffffff), 0.4 + night * 0.3);
     this.hemi.groundColor.copy(k.fog).lerp(new THREE.Color(0x6a7890), night * 0.6).multiplyScalar(0.8);
 

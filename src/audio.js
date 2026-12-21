@@ -106,6 +106,37 @@ export class Soundscape {
     src.start(t); src.stop(t + 0.25);
   }
 
+  /** A wooden door: a short creak of the hinge, then (closing) a low thud and latch click. */
+  door(closing = false) {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    // Creak: a rough, wavering saw tone through a resonant band
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(closing ? 210 : 160, t);
+    o.frequency.linearRampToValueAtTime(closing ? 150 : 260, t + 0.32);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 23;
+    const lg = ctx.createGain(); lg.gain.value = 18; lfo.connect(lg).connect(o.frequency);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    o.connect(bp).connect(g).connect(this.master);
+    o.start(t); lfo.start(t); o.stop(t + 0.36); lfo.stop(t + 0.36);
+    if (!closing) return;
+    // Thud of the leaf meeting the frame, and the latch
+    const thud = ctx.createOscillator(); thud.type = 'sine';
+    thud.frequency.setValueAtTime(95, t + 0.3); thud.frequency.exponentialRampToValueAtTime(45, t + 0.5);
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(0.0001, t + 0.3); tg.gain.exponentialRampToValueAtTime(0.5, t + 0.31); tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    thud.connect(tg).connect(this.master); thud.start(t + 0.3); thud.stop(t + 0.6);
+    const n = this.noiseSource();
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t + 0.36); ng.gain.exponentialRampToValueAtTime(0.12, t + 0.365); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    n.connect(hp).connect(ng).connect(this.master); n.start(t + 0.36); n.stop(t + 0.45);
+  }
+
   /**
    * A short wordless vocal sound: a glottal buzz shaped by two vowel formants
    * with a pitch contour. kind: 'greet' (two rising-falling syllables), 'hm'
