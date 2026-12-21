@@ -11,6 +11,29 @@ function canvas(size) {
   return [c, c.getContext('2d')];
 }
 
+// Detail level for the painted albedo canvases: 2 on desktop (1024 px tiles for
+// the close-up timber, stone and roofs), 1 on phones. Painters keep drawing in
+// their own 512/256 px units; the context is scaled so edges come out sharper.
+let Q = 1;
+function paint(size) {
+  const [c, g] = canvas(size * Q);
+  g.scale(Q, Q);
+  c.detail = Q;
+  return [c, g];
+}
+
+/** Fine per-pixel grain and pores at full resolution, so the extra pixels carry real detail. */
+function grain(c, amount, seed) {
+  if (Q === 1) return c;
+  const S = c.width, g = c.getContext('2d'), img = g.getImageData(0, 0, S, S), d = img.data, r = mulberry32(seed);
+  for (let i = 0; i < S * S; i++) {
+    const n = (r() - 0.5) * amount + (r() < 0.004 ? -amount * 2 : 0);
+    d[i * 4] += n; d[i * 4 + 1] += n; d[i * 4 + 2] += n;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
 function toTexture(c, metres, colour = true) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -65,9 +88,11 @@ export function roughnessFromHeight(h, S, base, amp) {
 /** Albedo, normal and roughness textures for one material. */
 function surface(c, metres, { strength, rough, roughAmp, height }) {
   const S = c.width, h = height || luminance(c);
+  // Slopes are per pixel, so finer canvases need more gain for the same relief.
+  const gain = c.detail || 1;
   return {
     map: toTexture(c, metres),
-    normalMap: toTexture(normalFromHeight(h, S, strength), metres, false),
+    normalMap: toTexture(normalFromHeight(h, S, strength * gain), metres, false),
     roughnessMap: toTexture(roughnessFromHeight(h, S, rough, roughAmp), metres, false),
   };
 }
@@ -89,7 +114,7 @@ function wrapDraw(size, fn) {
 }
 
 function logs() {
-  const S = 512, [c, g] = canvas(S), r = mulberry32(11);
+  const S = 512, [c, g] = paint(S), r = mulberry32(11);
   g.fillStyle = '#7a6a58'; g.fillRect(0, 0, S, S);
   const n = 8; // 8 logs per 2 m tile = 25 cm logs
   const h = S / n;
@@ -123,7 +148,7 @@ function logs() {
 }
 
 function planks() {
-  const S = 256, [c, g] = canvas(S), r = mulberry32(5);
+  const S = 256, [c, g] = paint(S), r = mulberry32(5);
   const n = 8, w = S / n;
   for (let i = 0; i < n; i++) {
     const v = 105 + r() * 40;
@@ -140,7 +165,7 @@ function planks() {
 }
 
 function stone() {
-  const S = 512, [c, g] = canvas(S), r = mulberry32(3);
+  const S = 512, [c, g] = paint(S), r = mulberry32(3);
   g.fillStyle = '#5b5b58'; g.fillRect(0, 0, S, S);
   // Irregular fieldstones in rough courses.
   const rows = 7;
@@ -169,7 +194,7 @@ function stone() {
 }
 
 function thatch() {
-  const S = 512, [c, g] = canvas(S), r = mulberry32(9);
+  const S = 512, [c, g] = paint(S), r = mulberry32(9);
   g.fillStyle = '#7d6a4c'; g.fillRect(0, 0, S, S);
   // Overlapping bundles of straw, drawn as many short strokes falling downslope (+v).
   for (let k = 0; k < 9000; k++) {
@@ -184,7 +209,7 @@ function thatch() {
 }
 
 function shingles() {
-  const S = 256, [c, g] = canvas(S), r = mulberry32(21);
+  const S = 256, [c, g] = paint(S), r = mulberry32(21);
   g.fillStyle = '#4c4038'; g.fillRect(0, 0, S, S);
   const rows = 8, h = S / rows;
   for (let j = 0; j < rows; j++) {
@@ -224,17 +249,18 @@ function cloth() {
   return c;
 }
 
-export function makeMaterials() {
+export function makeMaterials({ detail = 1 } = {}) {
+  Q = detail;
   const std = (opts) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, ...opts });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true });
-  const logC = logs();
+  const logC = grain(logs(), 14, 61);
   const rel = (o) => ({ ...o, roughness: 1, normalScale: new THREE.Vector2(o.ns, o.ns) });
   const mats = {
     wood: std(rel({ ...surface(logC, 2, { strength: 2.2, rough: 0.82, roughAmp: 0.35, height: logHeight(logC, 8) }), ns: 1.3 })),
-    plank: std(rel({ ...surface(planks(), 1.6, { strength: 2.5, rough: 0.8, roughAmp: 0.5 }), ns: 0.9 })),
-    stone: std(rel({ ...surface(stone(), 2.5, { strength: 3.2, rough: 0.9, roughAmp: 0.4 }), ns: 1.1 })),
-    thatch: std(rel({ ...surface(thatch(), 2, { strength: 3.5, rough: 0.95, roughAmp: 0.2 }), ns: 1 })),
-    shingle: std(rel({ ...surface(shingles(), 1.2, { strength: 3, rough: 0.85, roughAmp: 0.4 }), ns: 1 })),
+    plank: std(rel({ ...surface(grain(planks(), 16, 62), 1.6, { strength: 2.5, rough: 0.8, roughAmp: 0.5 }), ns: 0.9 })),
+    stone: std(rel({ ...surface(grain(stone(), 20, 63), 2.5, { strength: 3.2, rough: 0.9, roughAmp: 0.4 }), ns: 1.1 })),
+    thatch: std(rel({ ...surface(grain(thatch(), 12, 64), 2, { strength: 3.5, rough: 0.95, roughAmp: 0.2 }), ns: 1 })),
+    shingle: std(rel({ ...surface(grain(shingles(), 14, 65), 1.2, { strength: 3, rough: 0.85, roughAmp: 0.4 }), ns: 1 })),
     snow: std(rel({ ...surface(snow(), 3, { strength: 1.2, rough: 0.7, roughAmp: 0.3 }), ns: 0.6 })),
     cloth: std({ ...surface(cloth(), 0.6, { strength: 1.5, rough: 0.95, roughAmp: 0.1 }), side: THREE.DoubleSide, roughness: 1 }),
     plain: std({}),
@@ -250,6 +276,7 @@ export function makeMaterials() {
   weather(mats.shingle, { offset: [0.375, 0.5], snow: 0, grime: 0.6 });
   weather(mats.iron, { snow: 0.8, grime: 0.4, antiTile: false });
   weather(mats.plain, { snow: 0.6, grime: 0.5, antiTile: false });
+  Q = 1;
   return mats;
 }
 

@@ -32,8 +32,9 @@ export function footprint(b) {
 }
 
 export class Village {
-  constructor(world, ground, materials) {
+  constructor(world, ground, materials, { joinery = true } = {}) {
     this.world = world;
+    this.joinery = joinery; // crossed log ends at corners (desktop); phones keep square posts
     this.ground = ground;
     this.materials = materials;
     this.groundAt = (X, Z) => this.world.groundAt(X, Z);
@@ -41,7 +42,7 @@ export class Village {
     this.colliders = []; // {x, z, hx, hz, yaw} in scene coords (OBB)
     this.circles = []; // small round obstacles {x, z, r}
     this.platforms = []; // walkable tops {x, z, hx, hz, yaw, top}: door steps
-    this.stats = { hip: 0, wings: 0, dormers: [] }; // what got built, for tests and debugging
+    this.stats = { hip: 0, wings: 0, dormers: [], logEnds: 0 }; // what got built, for tests and debugging
     this.chimneys = []; // smoke emitters (Vector3)
     this.lights = []; // lantern positions (Vector3)
     this.homes = []; // {door: [x, y] layout, inside: [x, y], building}
@@ -175,10 +176,16 @@ export class Village {
     } else {
       kit.box(wallMat, w, wallH, d, M(root, 0, wallBase + wallH / 2, 0), woodTint);
     }
-    // Corner posts
+    // Corners: log walls cross at saddle-notched corners, their ends sticking
+    // out course by course; plank walls (sheds, upper storeys) keep a post.
     const postW = kind === 'hall' ? 0.5 : 0.32;
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      kit.box('wood', postW, wallH + 0.1, postW, M(root, (u * w) / 2, wallBase + wallH / 2, (v * d) / 2), '#6e5a48');
+    let logH = wallMat === 'wood' ? (levels >= 2 && kind === 'house' ? storeyH : wallH) : 0;
+    if (logH > 0 && this.joinery) this.logCorners(kit, root, w, d, wallBase, logH, woodTint, kind === 'hall' ? 0.5 : 0.36);
+    else if (logH > 0) logH = 0;
+    if (logH < wallH) {
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        kit.box('wood', postW, wallH - logH + 0.1, postW, M(root, (u * w) / 2, wallBase + logH + (wallH - logH) / 2, (v * d) / 2), '#6e5a48');
+      }
     }
 
     // ---- roof ----
@@ -475,7 +482,8 @@ export class Village {
     kit.box('stone', w + 0.3, plinthH, d + 0.3, M(root, 0, floor - plinthH / 2, 0), o.stoneTint);
     const wallH = o.storeyH;
     kit.box('wood', w, wallH, d, M(root, 0, floor + wallH / 2, 0), o.woodTint);
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) kit.box('wood', 0.3, wallH + 0.1, 0.3, M(root, (u * w) / 2, floor + wallH / 2, (v * d) / 2), '#6e5a48');
+    if (this.joinery) this.logCorners(kit, root, w, d, floor, wallH, o.woodTint, 0.32);
+    else for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) kit.box('wood', 0.3, wallH + 0.1, 0.3, M(root, (u * w) / 2, floor + wallH / 2, (v * d) / 2), '#6e5a48');
 
     // Roof, kept at least 0.6 m under the main ridge.
     const wallTop = floor + wallH, overhang = 0.6, slabT = 0.28;
@@ -507,6 +515,25 @@ export class Village {
   }
 
   /** A ragged row of icicles under an eave: clusters and gaps, long ones near the middle. Own RNG, so the house itself is unchanged. */
+  /**
+   * Crossed log ends at the four corners. Courses alternate: on even ones the
+   * long-side logs run through and stick out, on odd ones the end-wall logs do,
+   * as they would with saddle notches. Five-sided stubs with an end-grain cap
+   * (13 triangles each); about 84k of them village-wide, so desktop only.
+   */
+  logCorners(kit, root, w, d, y0, h, tint, stick) {
+    const course = 0.25, r = course * 0.54, n = Math.max(1, Math.round(h / course));
+    const step = h / n, end = new THREE.Color(tint).multiplyScalar(0.82).getStyle();
+    this.stats.logEnds += n * 4;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      for (let i = 0; i < n; i++) {
+        const y = y0 + (i + 0.5) * step, len = stick + r;
+        if (i % 2 === 0) kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2 - r), y, v * (d / 2), 0, 0, -u * Math.PI / 2), end);
+        else kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2), y, v * (d / 2 - r), 0, v * Math.PI / 2, 0), end);
+      }
+    }
+  }
+
   icicles(kit, root, len, y, z, rand) {
     let x = -len / 2 + 0.3 + rand() * 0.5;
     while (x < len / 2 - 0.3) {

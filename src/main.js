@@ -79,10 +79,10 @@ async function init() {
 
   await step(0.32, 'Painting the snowfields…');
   const ground = new GroundMap(world);
-  const materials = makeMaterials();
+  const materials = makeMaterials({ detail: TOUCH ? 1 : 2 });
 
   await step(0.42, 'Raising the longhouses…');
-  const village = new Village(world, ground, materials);
+  const village = new Village(world, ground, materials, { joinery: !TOUCH });
   // Every real business gets a door of its own; listings with no mapped
   // building get a small shop built where they stand.
   const shopPlan = placeShops(world.layout.buildings, world.layout.pois || [], {
@@ -200,27 +200,31 @@ async function init() {
     if (busy) return;
     busy = true;
     const info = doors.info(home);
-    hud.whiteout(() => {
+    // A quick blink through the doorway; inside, the door swings shut behind you.
+    sound.door(true);
+    hud.doorway(() => {
       const room = interiors.enter(home, info.shop ? info : null, info.seed);
       inside = { home, info };
       player.setSpace(room.space);
       player.placeAt(room.spawn[0], room.spawn[1], room.facing);
       hud.setIndoors(info.title, info.subtitle);
-    }, info.title, { dark: true }).then(() => { busy = false; });
+    }).then(() => { busy = false; });
   }
 
   function goOutside() {
     if (busy || !inside) return;
     busy = true;
     const { home } = inside;
-    hud.whiteout(() => {
+    // The door swings open onto the snow, then a quick blink to the daylight.
+    sound.door(false);
+    interiors.openDoor().then(() => hud.doorway(() => {
       interiors.leave();
       inside = null;
       player.setSpace(null);
       const p = doors.exitPose(home);
       player.placeAt(p.x, p.y, p.facing);
       hud.setIndoors(null);
-    }, 'Back out into the snow', { dark: true }).then(() => { busy = false; });
+    }, { dark: atmosphere.darkness > 0.5 })).then(() => { busy = false; });
   }
 
   // ---- conversations ----
