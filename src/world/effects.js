@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIGHT_STEPS, lightInView, lightStep } from './viewcull.js';
+import { lightInView } from './viewcull.js';
 
 // Chimney smoke, campfire flames and the warm lights of lanterns and windows.
 // Only things near the player are simulated or lit.
@@ -15,9 +15,6 @@ export class Effects {
     this.buildSmoke(scene);
     this.buildFlames(scene);
     this.lights = [];
-    this.lightCount = 8; // how many are switched on in the scene, lit or not
-    this.lightsReady = [8]; // the counts whose shaders are compiled
-    this.lightHold = 0;
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffa050, 0, 14, 1.6);
       scene.add(l);
@@ -120,32 +117,6 @@ export class Effects {
     scene.add(this.flames);
   }
 
-  /** Switch on the first n lights only: each one costs time on every pixel. */
-  setLightCount(n) {
-    this.lightCount = n;
-    this.lights.forEach((l, i) => { l.visible = i < n; });
-  }
-
-  /**
-   * Compile the shaders for the smaller light counts in the background, one
-   * count at a time. Until each is ready, the next larger count is used, which
-   * looks the same and only costs time.
-   */
-  async prepareLights(renderer, scene, camera) {
-    for (const n of LIGHT_STEPS) {
-      if (this.lightsReady.includes(n)) continue;
-      const now = this.lightCount, before = new Set(renderer.info.programs);
-      this.setLightCount(n);
-      renderer.compile(scene, camera);
-      this.setLightCount(now);
-      // Watch the new programs themselves: compileAsync watches each material's
-      // current one, which the next frame switches back.
-      const fresh = renderer.info.programs.filter((p) => !before.has(p));
-      do await new Promise((r) => setTimeout(r, 50)); while (fresh.some((p) => !p.isReady()));
-      this.lightsReady.push(n);
-    }
-  }
-
   update(dt, cam, darkness, fog, weather, frustum = null) {
     this.time += dt;
     this.flameUniforms.time.value = this.time;
@@ -214,9 +185,5 @@ export class Effects {
       light.intensity = base * flicker * (0.4 + darkness * 0.8);
     }
     for (let i = used; i < this.lights.length; i++) this.lights[i].intensity = 0;
-    // More at once, fewer only after a moment, so a quick look round doesn't flip back and forth.
-    const want = lightStep(used, this.lightsReady);
-    this.lightHold = want < this.lightCount ? this.lightHold + dt : 0;
-    if (want > this.lightCount || this.lightHold > 0.6) { this.setLightCount(want); this.lightHold = 0; }
   }
 }

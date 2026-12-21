@@ -7,6 +7,8 @@ import { Atmosphere } from './world/atmosphere.js';
 import { FogWall } from './world/fogwall.js';
 import { makeMaterials } from './world/textures.js';
 import { freeAfterUpload } from './world/memory.js';
+import { installLights } from './world/lights.js';
+import { cullDetails } from './world/details.js';
 import { shadowInView, viewFrustum } from './world/viewcull.js';
 import { Village } from './world/houses.js';
 import { buildVegetation } from './world/vegetation.js';
@@ -53,6 +55,7 @@ const step = async (frac, msg) => {
 const TOUCH = isTouchDevice();
 const CULL = TOUCH ? 320 : 460; // metres before buildings and trees are hidden
 
+installLights();
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, TOUCH ? 1.25 : 1.75));
@@ -292,11 +295,12 @@ async function init() {
   const cullables = [];
   const lastCull = new THREE.Vector3(1e9, 0, 1e9);
   scene.traverse((o) => {
-    if ((o.isMesh || o.isInstancedMesh) && o.geometry?.boundingSphere && !o.userData.center && o.parent && (o.parent.parent?.name === 'village' || o.parent.name === 'vegetation')) {
+    if ((o.isMesh || o.isInstancedMesh) && o.geometry?.boundingSphere && !o.userData.center && o.parent && ((o.parent.parent?.name === 'village' && o.parent !== village.detailGroup) || o.parent.name === 'vegetation')) {
       o.userData.center = o.geometry.boundingSphere.center.clone();
     }
-    if (o.userData.center) { cullables.push(o); o.userData.casts = o.castShadow; }
+    if (o.userData.center) cullables.push(o);
   });
+  const casters = [...cullables, ...village.detailGroup.children].filter((o) => o.castShadow);
 
   // Once on the graphics card, the big static shapes and paintings needn't stay here too.
   freeAfterUpload(village.group, streetSigns.group, terrain, cobbles);
@@ -511,7 +515,12 @@ async function init() {
   let cullR = CULL;
   const shadowFocus = new THREE.Vector3();
   const frustum = new THREE.Frustum(), sunward = new THREE.Vector3();
+  let lastFrame = 0;
   const loop = () => {
+    // Behind the title and pause screens, a gentle pace is plenty and lets the computer rest.
+    const now = performance.now(), resting = (!started || controls.paused) && !window.riverwood?.freeCam;
+    if (resting && now - lastFrame < 60) { requestAnimationFrame(loop); return; }
+    lastFrame = now;
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.05);
     clock += dt;
@@ -597,19 +606,18 @@ async function init() {
         const c = o.userData.center;
         o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < cullR;
       }
+      cullDetails(village.detailGroup, camera.position.x, camera.position.z, alt, renderer.domElement.height / 1080);
     }
     // Leave out of the shadow pass whatever can only cast shadows out of sight.
     if (!inside && renderer.shadowMap.enabled) {
       sunward.subVectors(atmosphere.sun.target.position, atmosphere.sun.position).normalize();
-      for (const o of cullables) if (o.visible && o.userData.casts) o.castShadow = shadowInView(frustum, o.boundingSphere || o.geometry.boundingSphere, sunward);
+      for (const o of casters) if (o.visible) o.castShadow = shadowInView(frustum, o.boundingSphere || o.geometry.boundingSphere, sunward);
     }
     if (lensAmt > 0 && !inside) lens.render(scene, camera, lensAmt);
     else renderer.render(inside ? interiors.scene : scene, camera);
     requestAnimationFrame(loop);
   };
   loop();
-  // With the village on screen, ready the cheaper shaders for when few fires are near.
-  effects.prepareLights(renderer, scene, camera).catch((e) => console.warn('light shaders', e));
 
   // Handy for debugging in the console.
   window.riverwood = { streetSigns, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };

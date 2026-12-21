@@ -275,6 +275,13 @@ function carveAtlas(names) {
   }
   normal.getContext('2d').putImageData(nImg, 0, 0);
   rough.getContext('2d').putImageData(rImg, 0, 0);
+  // The relief needs half the lettering's sharpness, at a quarter of the memory.
+  const half = (c) => {
+    const s = document.createElement('canvas');
+    s.width = W / 2; s.height = Math.ceil(H / 2);
+    s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+    return s;
+  };
   const tex = (c, colour) => {
     const t = new THREE.CanvasTexture(c);
     if (colour) t.colorSpace = THREE.SRGBColorSpace;
@@ -283,7 +290,7 @@ function carveAtlas(names) {
     return t;
   };
   const material = new THREE.MeshStandardMaterial({
-    map: tex(albedo, true), normalMap: tex(normal, false), roughnessMap: tex(rough, false),
+    map: tex(albedo, true), normalMap: tex(half(normal), false), roughnessMap: tex(half(rough), false),
     vertexColors: true, roughness: 1, normalScale: new THREE.Vector2(1.4, 1.4),
   });
   weather(material, { snow: 1, grime: 0.8, antiTile: false });
