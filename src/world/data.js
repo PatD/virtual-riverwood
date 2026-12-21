@@ -40,8 +40,34 @@ export async function loadWorldData(onProgress = () => {}) {
   onProgress(0.15);
   const heightRes = await fetch(`${base}data/${layout.terrain.file}`);
   const heights = new Uint16Array(await heightRes.arrayBuffer());
+  onProgress(0.25);
+  // Real trees (satellite canopy + winter lidar), if baked
+  let trees = null;
+  if (layout.trees) {
+    const res = await fetch(`${base}data/${layout.trees.file}`);
+    if (res.ok) trees = decodeTrees(await res.arrayBuffer());
+  }
   onProgress(0.3);
-  return new WorldData(layout, heights);
+  const world = new WorldData(layout, heights);
+  world.trees = trees;
+  return world;
+}
+
+/**
+ * Unpack trees.bin: 6 bytes per tree (int16 x*4, int16 y*4, uint8 height*4,
+ * uint8 evergreen*255). Returns { x, y, h, ever } typed arrays in layout metres.
+ */
+export function decodeTrees(buffer) {
+  const v = new DataView(buffer);
+  const n = Math.floor(buffer.byteLength / 6);
+  const x = new Float32Array(n), y = new Float32Array(n), h = new Float32Array(n), ever = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    x[i] = v.getInt16(i * 6, true) / 4;
+    y[i] = v.getInt16(i * 6 + 2, true) / 4;
+    h[i] = v.getUint8(i * 6 + 4) / 4;
+    ever[i] = v.getUint8(i * 6 + 5) / 255;
+  }
+  return { x, y, h, ever, count: n };
 }
 
 export class WorldData {

@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, pointInPoly } from './data.js';
 
-// Snow-laden pines and spruces, plus boulders. A dense forest rings the
-// village just beyond the fog wall; inside, trees follow the streams, fill the
-// wooded parks and stand in back yards.
+// Snow-laden pines and bare winter hardwoods, plus boulders. Every tree stands
+// where a real one does: positions and heights come from a satellite canopy
+// height map, and whether it's an evergreen pine or a leafless hardwood from
+// winter lidar (see scripts/bake-trees.mjs). Without that data it falls back
+// to a procedural forest that follows the streams, woods and back yards.
 
 const CHUNK = 200;
 
@@ -60,6 +62,50 @@ function rockGeometry() {
   return ng;
 }
 
+/**
+ * A bare winter hardwood: tapering trunk, limbs forking upward and outward,
+ * finer twigs at the tips, and snow lying along the tops of the big limbs.
+ * Built about `height` metres tall; scaled per tree.
+ */
+export function bareTreeGeometry(height, spread, seed) {
+  const r = mulberry32(seed);
+  const parts = [];
+  const bark = ['#4a4038', '#55493f', '#3f3832'][Math.floor(r() * 3)];
+  const up = new THREE.Vector3(0, 1, 0);
+  const limb = (from, dir, len, r0, r1, depth) => {
+    const g = new THREE.CylinderGeometry(r1, r0, len, depth > 1 ? 4 : 5, 1, true);
+    g.translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir));
+    g.translate(from.x, from.y, from.z);
+    parts.push(colored(g, bark));
+    // Snow along the upper side of the thicker limbs
+    if (depth === 1 && dir.y < 0.92) {
+      const sn = new THREE.BoxGeometry(r0 * 1.5, r0 * 0.5, len * 0.8);
+      sn.translate(0, r0 * 0.75, 0);
+      const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+      sn.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(flat.x, dir.y, flat.z).normalize()));
+      sn.translate(from.x + dir.x * len * 0.5, from.y + dir.y * len * 0.5, from.z + dir.z * len * 0.5);
+      parts.push(colored(sn, '#eef2f6'));
+    }
+    const end = from.clone().addScaledVector(dir, len);
+    if (depth >= 2) return;
+    const n = depth === 0 ? 4 : 3;
+    for (let i = 0; i < n; i++) {
+      const az = (i / n) * Math.PI * 2 + r() * 1.2;
+      const tilt = (depth === 0 ? 0.55 : 0.5) + r() * 0.35;
+      const d = new THREE.Vector3(Math.cos(az) * Math.sin(tilt), Math.cos(tilt), Math.sin(az) * Math.sin(tilt));
+      d.lerp(dir, 0.35).normalize();
+      // Branch from partway up the limb so the crown fills out
+      const at = depth === 0 ? from.clone().addScaledVector(dir, len * (0.55 + i * 0.12)) : end;
+      limb(at, d, len * (depth === 0 ? 0.55 * spread : 0.7), r1 * (depth === 0 ? 0.75 : 1), r1 * 0.45, depth + 1);
+    }
+  };
+  limb(new THREE.Vector3(0, -0.4, 0), new THREE.Vector3((r() - 0.5) * 0.08, 1, (r() - 0.5) * 0.08).normalize(), height * 0.62, 0.42, 0.24, 0);
+  const g = mergeGeometries(parts);
+  g.computeVertexNormals();
+  return g;
+}
+
 export function buildVegetation(world, ground, village) {
   const rand = mulberry32(1234);
   const variants = [
@@ -107,8 +153,44 @@ export function buildVegetation(world, ground, village) {
     target.list.get(k).push([x, world.heightAt(x, y), -y, s, yaw]);
   };
 
+  // Real trees from satellite canopy and winter lidar, where baked.
+  if (world.trees) {
+    const T = world.trees;
+    const bare = [
+      { geo: bareTreeGeometry(12, 1.0, 11), h: 12, list: new Map() },
+      { geo: bareTreeGeometry(14, 0.75, 12), h: 14, list: new Map() },
+      { geo: bareTreeGeometry(10, 1.25, 13), h: 10, list: new Map() },
+    ];
+    variants.push(...bare);
+    const pines = [{ v: variants[2], h: 8 }, { v: variants[0], h: 11 }, { v: variants[1], h: 15 }];
+    for (let i = 0; i < T.count; i++) {
+      const x = T.x[i], y = T.y[i];
+      const bd = world.boundaryDistance(x, y, tmp).d;
+      if (bd > -4 && bd < 5) continue; // keep the fog wall's edge reading as mist
+      if (bd > 0 && ground.isBlocked(x, y)) continue;
+      // Per-tree dice so a mixed stand is a mix, weighted by the lidar.
+      const roll = ((Math.sin(i * 12.9898 + x * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const h = Math.max(4, Math.min(T.h[i], 30));
+      let v, s;
+      if (roll < T.ever[i]) {
+        const p = h < 9.5 ? pines[0] : h < 13 ? pines[1] : pines[2];
+        v = p.v; s = h / p.h;
+      } else {
+        const b = bare[i % 3];
+        v = b; s = h / b.h;
+      }
+      place(v, x, y, s, roll * Math.PI * 2 * 7);
+      if (bd > 0) village.circles.push({ x, z: -y, r: Math.min(0.6, 0.25 + 0.02 * h) });
+    }
+    // A few boulders still lie about in the open
+    for (let k = 0; k < 260; k++) {
+      const x = world.minX + rand() * (world.maxX - world.minX), y = world.minY + rand() * (world.maxY - world.minY);
+      if (world.boundaryDistance(x, y, tmp).d > 0 && !ground.isBlocked(x, y)) place(rocks, x, y, 0.5 + rand() * 1.2, rand() * 6);
+    }
+  }
+
   const STEP = 6.5;
-  for (let y = world.minY + 4; y < world.maxY - 4; y += STEP)
+  if (!world.trees) for (let y = world.minY + 4; y < world.maxY - 4; y += STEP)
     for (let x = world.minX + 4; x < world.maxX - 4; x += STEP) {
       const px = x + (rand() - 0.5) * STEP * 0.9, py = y + (rand() - 0.5) * STEP * 0.9;
       const bd = world.boundaryDistance(px, py, tmp).d;
