@@ -133,6 +133,7 @@ async function init() {
   const carriages = new Carriages(scene, world, life, materials);
   const doors = new Doors(world, village.homes);
   const interiors = new Interiors(materials, life);
+  interiors.shadows = !TOUCH;
 
   const player = new Player(camera, canvas, world, collision);
   const hud = new HUD(world, waystones);
@@ -386,7 +387,7 @@ async function init() {
       }
     }
     if (inside) {
-      interiors.update(dt, clock, camera.position);
+      interiors.update(dt, clock, camera.position, atmosphere.hour);
       // The village carries on outside, measured from the door you came in by.
       const doorPos = new THREE.Vector3(inside.home.door[0], 0, -inside.home.door[1]);
       carriages.update(dt, doorPos);

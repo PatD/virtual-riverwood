@@ -321,12 +321,13 @@ export class Village {
 
     // ---- windows ----
     const shutter = SHUTTER_TINTS[Math.floor(rand() * SHUTTER_TINTS.length)];
+    const groundWindows = []; // ground-floor windows {x, z} in the main block's frame, for the interior
     if (kind !== 'shed') {
       for (let lvl = 0; lvl < levels; lvl++) {
         const wy = wallBase + lvl * storeyH + storeyH * 0.55;
         for (const s of [1, -1]) {
-          this.windowRow(kit, root, 'z', s, w, d, wy, doors, shutter, kind, rand);
-          if (d > 6) this.windowRow(kit, root, 'x', s, d, w, wy, doors, shutter, kind, rand);
+          this.windowRow(kit, root, 'z', s, w, d, wy, doors, shutter, kind, rand, lvl === 0 ? groundWindows : null);
+          if (d > 6) this.windowRow(kit, root, 'x', s, d, w, wy, doors, shutter, kind, rand, lvl === 0 ? groundWindows : null);
         }
       }
     }
@@ -353,7 +354,11 @@ export class Village {
       for (const [i, dr] of doors.entries()) {
         const doorLayout = this.toLayout(cx, cy, a, dr.out.x, dr.out.z);
         this.ground.stroke([doorLayout, [road[0], road[1]]], 1.6, '#bfb6a8', { alpha: 0.8, blur: 1 });
-        this.homes.push({ door: doorLayout, building: b, kind, road: [road[0], road[1]], shops: dr.shops || null, doorIndex: i });
+        // What the inside needs to match the outside: the main block's size,
+        // storeys, and where its door and ground-floor windows are.
+        const dp = new THREE.Vector3(0, 0, 0).applyMatrix4(this.faceFrame(new THREE.Matrix4(), dr.side.axis, dr.side.sign, dr.along, 0, w, d));
+        const room = { w, d, levels, door: { x: dp.x, z: dp.z }, windows: groundWindows, wings: wings ? wings.length - 1 : 0 };
+        this.homes.push({ door: doorLayout, building: b, kind, road: [road[0], road[1]], shops: dr.shops || null, doorIndex: i, room });
       }
     }
     if (b.name) this.labels.push({ x: cx, y: cy, name: b.name });
@@ -549,7 +554,7 @@ export class Village {
     return { side, along, width: dw, out };
   }
 
-  windowRow(kit, root, axis, sign, span, depth, y, doors, shutterTint, kind, rand) {
+  windowRow(kit, root, axis, sign, span, depth, y, doors, shutterTint, kind, rand, record = null) {
     const spacing = kind === 'hall' ? 4.5 : 3.2;
     const n = Math.floor((span - 1.5) / spacing);
     if (n < 1) return;
@@ -560,6 +565,7 @@ export class Village {
       if (rand() < 0.15) continue;
       const f = this.faceFrame(root, axis, sign, along, y, W, D);
       const ww = kind === 'hall' ? 1.0 : 0.75, wh = kind === 'hall' ? 1.3 : 0.9;
+      if (record) { const q = new THREE.Vector3(0, 0, 0).applyMatrix4(this.faceFrame(new THREE.Matrix4(), axis, sign, along, 0, W, D)); record.push({ x: q.x, z: q.z }); }
       kit.box('glow', ww, wh, 0.06, M(f, 0, 0, 0.04), '#ffb866');
       // A deep casing round the glass, so the window sits back in the wall.
       for (const sx of [-1, 1]) kit.box('wood', 0.13, wh + 0.16, 0.3, M(f, sx * (ww / 2 + 0.06), 0, 0.15), '#4e3c2e');
