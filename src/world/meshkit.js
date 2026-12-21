@@ -106,6 +106,30 @@ export class MeshKit {
     }
   }
 
+  /**
+   * A rough boulder: an icosahedron with every corner pushed in or out, so
+   * no two stones match. Radius ~1 before m's scale; `squash` flattens it.
+   * Twenty flat-shaded triangles, UVs projected along each face's main axis.
+   */
+  rock(mat, m, color, rand, { squash = 0.85, jag = 0.3 } = {}) {
+    const t = (1 + Math.sqrt(5)) / 2;
+    const raw = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
+    const v = raw.map(([x, y, z]) => {
+      const k = (1 - jag / 2 + rand() * jag) / Math.hypot(x, y, z);
+      return new THREE.Vector3(x * k, y * k * squash, z * k);
+    });
+    const F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    const sx = new THREE.Vector3().setFromMatrixColumn(m, 0).length() || 1;
+    for (const f of F) {
+      const p = f.map((i) => v[i]);
+      const n = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      const uv = p.map((q) => (ay >= ax && ay >= az ? [q.x * sx, q.z * sx] : ax >= az ? [q.z * sx, q.y * sx] : [q.x * sx, q.y * sx]));
+      this.face(mat, p, uv, m, color);
+    }
+  }
+
   /** Build merged meshes, one per material. */
   build(materials, { castShadow = true, receiveShadow = true } = {}) {
     const group = new THREE.Group();

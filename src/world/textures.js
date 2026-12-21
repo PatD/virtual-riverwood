@@ -193,6 +193,56 @@ function stone() {
   return c;
 }
 
+/**
+ * Boulder masonry for the stone great halls: big rounded fieldstones and
+ * boulders of every size, packed in no courses at all, small stones wedged
+ * into the gaps, set in dark lime mortar. Each stone is shaded lighter in the
+ * middle so the derived height field makes it bulge out of the wall.
+ */
+function rubble() {
+  const S = 512, [c, g] = paint(S), r = mulberry32(17);
+  g.fillStyle = '#56524a'; g.fillRect(0, 0, S, S);
+  const placed = [];
+  const fits = (x, y, rad) => placed.every((p) => {
+    let dx = Math.abs(p.x - x), dy = Math.abs(p.y - y);
+    dx = Math.min(dx, S - dx); dy = Math.min(dy, S - dy);
+    return Math.hypot(dx, dy) > (p.rad + rad) * 0.8;
+  });
+  // Biggest first, so the small ones fill what is left.
+  for (const [lo, hi, tries] of [[46, 80, 160], [26, 46, 700], [13, 26, 2400], [6, 13, 4000], [3, 6, 5000]]) {
+    for (let k = 0; k < tries; k++) {
+      const rad = lo + r() * (hi - lo), x = r() * S, y = r() * S;
+      if (!fits(x, y, rad)) continue;
+      placed.push({ x, y, rad });
+      const v = 105 + r() * 80, warm = r() * 14, flat = 0.62 + r() * 0.34, rot = (r() - 0.5) * 0.7;
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const t = (i / 10) * Math.PI * 2, q = rad * (0.9 + r() * 0.24);
+        pts.push([Math.cos(t) * q, Math.sin(t) * q * flat]);
+      }
+      wrapDraw(S, (dx, dy) => {
+        g.save();
+        g.translate(x + dx, y + dy); g.rotate(rot);
+        const gr = g.createRadialGradient(-rad * 0.25, -rad * 0.3 * flat, rad * 0.1, 0, 0, rad * 1.05);
+        gr.addColorStop(0, `rgb(${v + 40 + warm},${v + 38 + warm * 0.6},${v + 34})`);
+        gr.addColorStop(0.6, `rgb(${v + warm},${v + warm * 0.6},${v - 4})`);
+        gr.addColorStop(1, `rgb(${v * 0.45},${v * 0.44},${v * 0.42})`);
+        g.fillStyle = gr;
+        g.beginPath();
+        pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+        g.closePath(); g.fill();
+        g.restore();
+      });
+    }
+  }
+  // Lichen, moss in the joints and frost-split specks
+  for (let k = 0; k < 1100; k++) {
+    g.fillStyle = r() < 0.45 ? 'rgba(96,108,70,0.13)' : r() < 0.7 ? 'rgba(170,165,120,0.1)' : 'rgba(25,25,25,0.14)';
+    g.beginPath(); g.arc(r() * S, r() * S, 1.5 + r() * 7, 0, Math.PI * 2); g.fill();
+  }
+  return c;
+}
+
 function thatch() {
   const S = 512, [c, g] = paint(S), r = mulberry32(9);
   g.fillStyle = '#7d6a4c'; g.fillRect(0, 0, S, S);
@@ -259,6 +309,7 @@ export function makeMaterials({ detail = 1 } = {}) {
     wood: std(rel({ ...surface(logC, 2, { strength: 2.2, rough: 0.82, roughAmp: 0.35, height: logHeight(logC, 8) }), ns: 1.3 })),
     plank: std(rel({ ...surface(grain(planks(), 16, 62), 1.6, { strength: 2.5, rough: 0.8, roughAmp: 0.5 }), ns: 0.9 })),
     stone: std(rel({ ...surface(grain(stone(), 20, 63), 2.5, { strength: 3.2, rough: 0.9, roughAmp: 0.4 }), ns: 1.1 })),
+    rubble: std(rel({ ...surface(grain(rubble(), 22, 66), 3.2, { strength: 4, rough: 0.92, roughAmp: 0.45 }), ns: 1.25 })),
     thatch: std(rel({ ...surface(grain(thatch(), 12, 64), 2, { strength: 3.5, rough: 0.95, roughAmp: 0.2 }), ns: 1 })),
     shingle: std(rel({ ...surface(grain(shingles(), 14, 65), 1.2, { strength: 3, rough: 0.85, roughAmp: 0.4 }), ns: 1 })),
     snow: std(rel({ ...surface(snow(), 3, { strength: 1.2, rough: 0.7, roughAmp: 0.3 }), ns: 0.6 })),
@@ -272,6 +323,7 @@ export function makeMaterials({ detail = 1 } = {}) {
   weather(mats.wood, { offset: [0.375, 0.5], snow: 1, grime: 1 });
   weather(mats.plank, { offset: [0.375, 0.5], snow: 1, grime: 1 });
   weather(mats.stone, { offset: [0.37, 3 / 7], snow: 1, grime: 0.8, scale: 0.5 });
+  weather(mats.rubble, { offset: [0.37, 3 / 7], snow: 1, grime: 0.9, scale: 0.5 });
   weather(mats.thatch, { offset: [0.41, 0.5], snow: 0, grime: 0.6 });
   weather(mats.shingle, { offset: [0.375, 0.5], snow: 0, grime: 0.6 });
   weather(mats.iron, { snow: 0.8, grime: 0.4, antiTile: false });

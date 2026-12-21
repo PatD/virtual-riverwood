@@ -18,6 +18,11 @@ const DOOR_TINTS = ['#5c4636', '#4e3c2e', '#6a4a34', '#53473c'];
 const SHUTTER_TINTS = ['#6a5442', '#5a4a3c', '#4f5a5c', '#6a4a3a', '#5c5440'];
 const CLOTHS = ['#7a2a24', '#2f4a6a', '#5a6a3a', '#7a5a2a', '#4a3a5a'];
 const PITCH = (50 * Math.PI) / 180;
+// Stone great halls (every business): pale boulder masonry, lighter quoins,
+// and a dark timber roof.
+const RUBBLE_TINTS = ['#e2dccf', '#d6d1c6', '#e6dfd0', '#cfcbc2', '#ddd4c2'];
+const QUOIN_TINTS = ['#7e786d', '#736e64', '#878176'];
+const BOULDER_TINTS = ['#5e5b55', '#6a665e', '#55524d', '#716c62', '#625d53'];
 
 const M = (parent, x, y, z, yaw = 0, pitch = 0, roll = 0) => parent.clone().multiply(mat4(x, y, z, yaw, pitch, roll));
 
@@ -26,7 +31,7 @@ export const HOUSE_SCALE = 0.95;
 
 export function footprint(b) {
   const area = b.area || b.w * b.d;
-  const big = area > 420 || b.building === 'school' || b.building === 'apartments';
+  const big = area > 420 || b.building === 'school' || b.building === 'apartments' || b.shops?.length > 0;
   const k = big ? 1 : HOUSE_SCALE;
   return [Math.max(b.w * k, 3), Math.max(b.d * k, 2.5)];
 }
@@ -42,7 +47,7 @@ export class Village {
     this.colliders = []; // {x, z, hx, hz, yaw} in scene coords (OBB)
     this.circles = []; // small round obstacles {x, z, r}
     this.platforms = []; // walkable tops {x, z, hx, hz, yaw, top}: door steps
-    this.stats = { hip: 0, wings: 0, dormers: [], logEnds: 0 }; // what got built, for tests and debugging
+    this.stats = { hip: 0, wings: 0, dormers: [], logEnds: 0, stoneHalls: [], boulders: 0 }; // what got built, for tests and debugging
     this.chimneys = []; // smoke emitters (Vector3)
     this.lights = []; // lantern positions (Vector3)
     this.homes = []; // {door: [x, y] layout, inside: [x, y], building}
@@ -100,7 +105,9 @@ export class Village {
     const world = this.world;
     const rand = mulberry32(b.id % 2147483647);
     const area = b.area || b.w * b.d;
-    const kind = area < 30 ? 'shed' : area > 420 || b.building === 'school' || b.building === 'apartments' ? 'hall' : 'house';
+    // Every business is a stone great hall, whatever its size.
+    const stone = b.shops?.length > 0;
+    const kind = stone ? 'hall' : area < 30 ? 'shed' : area > 420 || b.building === 'school' || b.building === 'apartments' ? 'hall' : 'house';
     const k = kind === 'hall' ? 1 : HOUSE_SCALE;
     let [cx, cy] = b.c;
     let a = b.a;
@@ -151,8 +158,10 @@ export class Village {
     const plinthTop = floorAbs - gMin;
     const woodTint = WOOD_TINTS[Math.floor(rand() * WOOD_TINTS.length)];
     const stoneTint = STONE_TINTS[Math.floor(rand() * STONE_TINTS.length)];
-    const roofMat = kind === 'shed' ? 'plank' : rand() < 0.55 ? 'thatch' : 'shingle';
-    const roofTint = roofMat === 'thatch' ? (rand() < 0.5 ? '#b49a6a' : '#9c875e') : '#7a6858';
+    const roofMat = kind === 'shed' ? 'plank' : stone ? 'shingle' : rand() < 0.55 ? 'thatch' : 'shingle';
+    const roofTint = roofMat === 'thatch' ? (rand() < 0.5 ? '#b49a6a' : '#9c875e') : stone ? (rand() < 0.5 ? '#6a5646' : '#5e4e40') : '#7a6858';
+    const rubbleTint = RUBBLE_TINTS[Math.floor(rand() * RUBBLE_TINTS.length)];
+    if (stone) this.stats.stoneHalls.push(b.id);
     if (!wings) this.colliders.push({ x: cx, z: -cy, hx: w / 2 + 0.3, hz: d / 2 + 0.3, yaw: a });
     else for (const [x, z, ww, dd] of wings) {
       const [lx, ly] = this.toLayout(b.c[0], b.c[1], b.a, x, z);
@@ -161,14 +170,24 @@ export class Village {
 
     // ---- foundation ----
     const plinthH = plinthTop + 0.6;
-    kit.box('stone', w + 0.35, plinthH, d + 0.35, M(root, 0, plinthTop - plinthH / 2, 0), stoneTint);
+    if (stone) kit.box('rubble', w + 0.5, plinthH, d + 0.5, M(root, 0, plinthTop - plinthH / 2, 0), '#a8a398');
+    else kit.box('stone', w + 0.35, plinthH, d + 0.35, M(root, 0, plinthTop - plinthH / 2, 0), stoneTint);
 
     // ---- walls ----
     const storeyH = kind === 'hall' ? 4.2 : kind === 'shed' ? 2.3 : 2.9;
     const wallH = storeyH * levels;
     const wallBase = plinthTop;
-    const wallMat = kind === 'shed' ? 'plank' : 'wood';
-    if (levels >= 2 && kind === 'house') {
+    const wallMat = kind === 'shed' ? 'plank' : stone ? 'rubble' : 'wood';
+    if (stone) {
+      // Boulder walls up to a timber frieze under the eaves.
+      const frieze = 0.7;
+      kit.box('rubble', w, wallH - frieze, d, M(root, 0, wallBase + (wallH - frieze) / 2, 0), rubbleTint);
+      kit.box('plank', w - 0.1, frieze, d - 0.1, M(root, 0, wallBase + wallH - frieze / 2, 0), woodTint);
+      // Heavy wall plate on top of the stone, and a sill beam under the frieze.
+      kit.box('wood', w + 0.3, 0.32, d + 0.3, M(root, 0, wallBase + wallH - frieze - 0.1, 0), '#5a4636');
+      kit.box('wood', w + 0.4, 0.36, d + 0.4, M(root, 0, wallBase + wallH - 0.05, 0), '#4e3c2e');
+      this.quoins(kit, root, w, d, wallBase - 0.2, wallH - frieze, rand);
+    } else if (levels >= 2 && kind === 'house') {
       kit.box('wood', w, storeyH, d, M(root, 0, wallBase + storeyH / 2, 0), woodTint);
       // Upper storey: vertical boards with a jettied beam
       kit.box('plank', w + 0.3, wallH - storeyH, d + 0.3, M(root, 0, wallBase + storeyH + (wallH - storeyH) / 2, 0), woodTint);
@@ -182,7 +201,7 @@ export class Village {
     let logH = wallMat === 'wood' ? (levels >= 2 && kind === 'house' ? storeyH : wallH) : 0;
     if (logH > 0 && this.joinery) this.logCorners(kit, root, w, d, wallBase, logH, woodTint, kind === 'hall' ? 0.5 : 0.36);
     else if (logH > 0) logH = 0;
-    if (logH < wallH) {
+    if (logH < wallH && !stone) {
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         kit.box('wood', postW, wallH - logH + 0.1, postW, M(root, (u * w) / 2, wallBase + logH + (wallH - logH) / 2, (v * d) / 2), '#6e5a48');
       }
@@ -224,7 +243,7 @@ export class Village {
 
       // Gable triangles
       for (const s of [1, -1]) {
-        kit.extrude(wallMat === 'wood' ? 'plank' : wallMat, [[-d / 2, 0], [d / 2, 0], [0, rise]], 0.2, M(root, (s * w) / 2, wallTop, 0, Math.PI / 2), woodTint);
+        kit.extrude(wallMat === 'wood' || stone ? 'plank' : wallMat, [[-d / 2, 0], [d / 2, 0], [0, rise]], 0.2, M(root, (s * w) / 2, wallTop, 0, Math.PI / 2), woodTint);
       }
       // Crossed barge boards at both gables, carved ends rising above the ridge.
       if (kind !== 'shed') {
@@ -338,6 +357,9 @@ export class Village {
         }
       }
     }
+
+    // ---- stone hall: buttresses, boulders round the foot and set in the walls ----
+    if (stone) this.stoneWork(kit, root, w, d, wallBase, wallH, doors, rubbleTint, rand);
 
     // ---- hall extras: colonnade + banners ----
     if (kind === 'hall') this.hallExtras(kit, root, w, d, wallBase, wallTop, rand, shops ? doorSide : null);
@@ -530,6 +552,96 @@ export class Village {
         const y = y0 + (i + 0.5) * step, len = stick + r;
         if (i % 2 === 0) kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2 - r), y, v * (d / 2), 0, 0, -u * Math.PI / 2), end);
         else kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2), y, v * (d / 2 - r), 0, v * Math.PI / 2, 0), end);
+      }
+    }
+  }
+
+  /** Dressed corner stones, long and short in turn, up the corners of a stone hall. */
+  quoins(kit, root, w, d, y0, h, rand) {
+    const tint = QUOIN_TINTS[Math.floor(rand() * QUOIN_TINTS.length)];
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      let y = y0;
+      for (let i = 0; y < y0 + h - 0.2; i++) {
+        const ch = Math.min(0.45 + rand() * 0.2, y0 + h - y), long = 0.9 + rand() * 0.35, short = 0.5 + rand() * 0.15;
+        const [lx, lz] = i % 2 === 0 ? [long, short] : [short, long];
+        kit.box('plain', lx, ch, lz, M(root, u * (w / 2 - lx / 2 + 0.08), y + ch / 2, v * (d / 2 - lz / 2 + 0.08)), tint);
+        y += ch + 0.02;
+      }
+    }
+  }
+
+  /**
+   * The rough work of a stone great hall: tapering buttresses between the
+   * windows, a skirt of half-buried boulders along every wall and big ones
+   * at the corners, and boulders bedded proud of the wall in the lower
+   * courses. Doors are kept clear.
+   */
+  stoneWork(kit, root, w, d, wallBase, wallH, doors, tint, rand) {
+    const sides = [{ axis: 'z', sign: 1 }, { axis: 'z', sign: -1 }, { axis: 'x', sign: 1 }, { axis: 'x', sign: -1 }];
+    const nearDoor = (side, along, gap) => doors.some((dr) => dr.side.axis === side.axis && dr.side.sign === side.sign && Math.abs(along - dr.along) < dr.width / 2 + gap);
+    const boulder = (m, r, out) => {
+      kit.rock('plain', m, BOULDER_TINTS[Math.floor(rand() * BOULDER_TINTS.length)], rand);
+      this.stats.boulders++;
+      if (out > 0.35) this.circles.push(circleAt(m, r * 0.85));
+    };
+    for (const side of sides) {
+      const span = side.axis === 'z' ? w : d;
+      const frame = (along, y) => this.faceFrame(root, side.axis, side.sign, along, y, w, d);
+      // Buttresses: between the window bays (same spacing as windowRow uses for halls).
+      const n = Math.floor((span - 1.5) / 4.5);
+      const bh = (wallH - 0.7) * 0.78;
+      for (let i = 0; i < n - 1; i++) {
+        const along = -((n - 1) * 4.5) / 2 + i * 4.5 + 2.25;
+        if (nearDoor(side, along, 1.4)) continue;
+        const f = frame(along, 0);
+        // From below the ground where it stands up to three quarters of the stone.
+        const foot = Math.min(P.groundOffset(f, this.groundAt, 0, 0.4), wallBase) - 0.4, top = wallBase + bh;
+        kit.box('rubble', 0.95, top - foot, 0.75, M(f, 0, (top + foot) / 2, 0.36), tint);
+        // Sloping capstone sheds the snow
+        kit.box('stone', 1.05, 0.22, 0.95, M(f, 0, top + 0.05, 0.3, 0, 0.5), '#b4afa4');
+        this.circles.push(circleAt(M(f, 0, 0, 0.4), 0.6));
+      }
+      // Boulders along the foot of the wall
+      let along = -span / 2 + 0.8 + rand() * 0.6;
+      while (along < span / 2 - 0.8) {
+        const r = 0.35 + rand() * rand() * 0.75;
+        if (!nearDoor(side, along, 1.0 + r)) {
+          const out = 0.15 + r * 0.45;
+          const f0 = frame(along, 0);
+          const gy = P.groundOffset(f0, this.groundAt, 0, out);
+          const m = M(f0, 0, gy + r * 0.15, out, rand() * 6).multiply(new THREE.Matrix4().makeScale(r * 1.25, r, r * 1.05));
+          boulder(m, r, out);
+        }
+        along += r * 1.4 + 0.4 + rand() * 1.4;
+      }
+      // Boulders bedded in the lower courses, proud of the face
+      const count = Math.round(span / 2.2);
+      for (let k = 0; k < count; k++) {
+        const a2 = (rand() - 0.5) * (span - 1.6), y = 0.35 + rand() * 1.0, r = 0.28 + rand() * 0.3;
+        if (nearDoor(side, a2, 0.6 + r)) continue;
+        const f = frame(a2, wallBase + y);
+        const m = M(f, 0, 0, 0.02, 0, 0, rand() * 0.6 - 0.3).multiply(new THREE.Matrix4().makeScale(r * 1.4, r * 0.95, r * 0.55));
+        kit.rock('plain', m, BOULDER_TINTS[Math.floor(rand() * BOULDER_TINTS.length)], rand, { squash: 1, jag: 0.22 });
+        this.stats.boulders++;
+      }
+    }
+    // A big boulder hunched at each corner
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const r = 0.8 + rand() * 0.5, x = u * (w / 2 + 0.25), z = v * (d / 2 + 0.25);
+      const gy = P.groundOffset(root, this.groundAt, x, z);
+      const m = M(root, x, gy + r * 0.2, z, rand() * 6).multiply(new THREE.Matrix4().makeScale(r * 1.2, r, r * 1.2));
+      boulder(m, r, 1);
+    }
+    // Door jambs of big dressed stones
+    for (const dr of doors) {
+      const f = this.faceFrame(root, dr.side.axis, dr.side.sign, dr.along, wallBase, w, d);
+      for (const s of [-1, 1]) {
+        let y = 0;
+        for (let i = 0; y < 3.1; i++) {
+          const h = 0.5 + rand() * 0.2, wd = i % 2 ? 0.55 : 0.85;
+          kit.box('plain', wd, h, 0.5, M(f, s * (dr.width / 2 + 0.2 + wd / 2), y + h / 2, 0.12), '#7a756b');
+          y += h + 0.03;
+        }
       }
     }
   }
