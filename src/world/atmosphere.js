@@ -43,6 +43,8 @@ export class Atmosphere {
     this.hour = 15.25;
     this.baseFog = 0.0055;
     this.extraFog = 0; // added near the fog wall
+    this.fogScale = 1; // thinned high above the village, so a raven can see the ground
+    this.shadowFocus = null; // where shadows are centred, if not on the camera
     // Weather: the classic look until live conditions (if any) arrive.
     this.weather = { clouds: 0.55, snow: 0.45, windDir: new THREE.Vector2(0.8, -0.3), windSpeed: 12, fog: 0 };
     this.target = { ...this.weather, windDir: this.weather.windDir.clone() };
@@ -342,8 +344,9 @@ export class Atmosphere {
     const night = this.darkness;
     const overcast = w.clouds;
     const lightDir = night > 0.85 ? new THREE.Vector3(0.3, 0.8, 0.4).normalize() : sunDir.clone().setY(Math.max(sunDir.y, 0.12)).normalize();
-    this.sun.position.copy(camPos).addScaledVector(lightDir, 150);
-    this.sun.target.position.copy(camPos);
+    const focus = this.shadowFocus || camPos;
+    this.sun.position.copy(focus).addScaledVector(lightDir, 150);
+    this.sun.target.position.copy(focus);
     // Snap the shadow camera to texels to stop shimmering.
     const texel = 140 / 2048;
     this.sun.target.position.x = Math.round(this.sun.target.position.x / texel) * texel;
@@ -373,7 +376,7 @@ export class Atmosphere {
       .lerp(new THREE.Color(0xd8dde2), Math.min((this.extraFog + w.fog) * 30, 0.6) * (1 - night * 0.7));
     this.scene.fog.color.copy(fogCol);
     // Snowfall and fog both thicken the air
-    this.scene.fog.density = this.baseFog * (0.75 + overcast * 0.25 + w.snow * 0.35) + this.extraFog + w.fog;
+    this.scene.fog.density = (this.baseFog * (0.75 + overcast * 0.25 + w.snow * 0.35) + w.fog) * this.fogScale + this.extraFog;
     this.scene.background.copy(fogCol);
     // The horizon melts into the fog
     this.skyUniforms.horizon.value.copy(fogCol).lerp(k.horizon, 0.3 * (1 - overcast * 0.5));

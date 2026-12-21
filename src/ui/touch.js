@@ -22,11 +22,13 @@ export function stickVector(dx, dy, radius, dead = 0.12) {
   return { x: dx * k, y: -dy * k };
 }
 
+const tapOn = (el, fn) => el?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+
 const LOOK_SPEED = 0.0048; // radians per pixel dragged
 const STICK_R = 56; // pixels from centre to rim
 
 export class TouchControls {
-  constructor(player, { onUse, onMap, onJump }) {
+  constructor(player, { onUse, onMap, onJump, onRaven = () => {} }) {
     this.player = player;
     this.root = document.getElementById('touch');
     this.stickZone = this.root.querySelector('.stick-zone');
@@ -34,9 +36,20 @@ export class TouchControls {
     this.stick = this.root.querySelector('.stick');
     this.knob = this.root.querySelector('.knob');
     this.useBtn = this.root.querySelector('[data-act="use"]');
+    this.ravenBtn = this.root.querySelector('[data-act="raven"]');
+    this.jumpBtn = this.root.querySelector('[data-act="jump"]');
     this.stickId = null;
     this.lookId = null;
     this.bind(onUse, onMap, onJump);
+    tapOn(this.ravenBtn, onRaven);
+  }
+
+  /** Relabel the buttons for raven form: Land instead of Fly, Flap instead of Jump. */
+  setFlying(on) {
+    if (this.flying === on) return;
+    this.flying = on;
+    this.ravenBtn.textContent = on ? 'Land' : 'Fly';
+    this.jumpBtn.textContent = on ? 'Flap' : 'Jump';
   }
 
   show() { this.root.hidden = false; }

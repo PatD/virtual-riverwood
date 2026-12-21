@@ -167,6 +167,7 @@ export class Village {
     const stoneTint = STONE_TINTS[Math.floor(rand() * STONE_TINTS.length)];
     const roofMat = kind === 'shed' ? 'plank' : rand() < 0.55 ? 'thatch' : 'shingle';
     const roofTint = roofMat === 'thatch' ? (rand() < 0.5 ? '#b49a6a' : '#9c875e') : '#7a6858';
+    const col0 = this.colliders.length; // this building's walls; they learn their roof height below
     if (!wings) this.colliders.push({ x: cx, z: -cy, hx: w / 2 + 0.3, hz: d / 2 + 0.3, yaw: a });
     else for (const [x, z, ww, dd] of wings) {
       const [lx, ly] = this.toLayout(b.c[0], b.c[1], b.a, x, z);
@@ -216,6 +217,8 @@ export class Village {
     const eaveY = wallTop + 0.1 - overhang * Math.tan(phi);
     const ridgeY = wallTop + 0.1 + rise;
     const iceRand = mulberry32(Math.floor(cx * 31 + cy * 17) >>> 0);
+    // Highest point of the roof (plus chimney and carved ends), for flying over it.
+    for (const c of this.colliders.slice(col0)) c.top = gMin + ridgeY + 2;
     if (hip) {
       this.stats.hip++;
       this.hipRoof(kit, root, roofLen / 2, hd, eaveY, phi, roofMat, roofTint, iceRand);

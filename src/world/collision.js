@@ -102,6 +102,25 @@ export class Collision {
     return best;
   }
 
+  /**
+   * Top of the tallest building within `margin` of (x, z): its roof ridge
+   * plus chimneys. -Infinity when there is none. Used to keep a flying raven above the rooftops.
+   */
+  roofAt(x, z, margin = 1) {
+    let best = -Infinity;
+    const r = margin; // boxes sit in every cell they overlap, so nearby cells suffice
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+        for (const o of this.grid.get(i * 100003 + j) || []) {
+          if (o.kind !== 'box' || o.top === undefined || o.top <= best) continue;
+          const dx = x - o.x, dz = z - o.z;
+          if (Math.abs(dx * o.c - dz * o.s) > o.hx + margin || Math.abs(dx * o.s + dz * o.c) > o.hz + margin) continue;
+          best = o.top;
+        }
+      }
+    return best;
+  }
+
   blocked(x, z, r) {
     const p = { x, z };
     return this.resolve(p, r);
