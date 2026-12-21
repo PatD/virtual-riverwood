@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Crowd, EQUIPMENT, humanParts, quadrupedParts, chickenParts, rabbitParts } from './rig.js';
 import { RoadGraph } from './roads.js';
 import { mulberry32 } from '../world/data.js';
+import { resolveCircle } from '../world/collision.js';
 
 // Villagers and animals: who they are, where they go and how they move.
 
@@ -16,6 +17,18 @@ const CLOAK = ['#3a3a42', '#4a3a2e', '#2e3a34', '#5a2e26', '#3e3a30', '#2a3040']
 
 export const NAMES_F = ['Asgerd', 'Bodil', 'Freydis', 'Gunnhild', 'Ingrid', 'Jorunn', 'Magnhild', 'Ragna', 'Sigrun', 'Vigdis', 'Yrsa', 'Dagny', 'Eydis', 'Hallgerd', 'Inga', 'Liv', 'Runa', 'Solveig', 'Tove', 'Thora', 'Ase', 'Helga', 'Gyda', 'Ottilie', 'Brenna'];
 export const NAMES_M = ['Halvar', 'Ketil', 'Leif', 'Njal', 'Orm', 'Torvald', 'Ulf', 'Arne', 'Brand', 'Finn', 'Geir', 'Kolbein', 'Vemund', 'Hakon', 'Steinar', 'Gisli', 'Rolf', 'Eystein', 'Bjarni', 'Asmund', 'Ivar', 'Sigvat', 'Tormod', 'Grim', 'Oddvar'];
+
+// Said when you walk into someone.
+const BUMP_LINES = [
+  'Mind your step!', 'Easy there, friend.', 'Pardon me.', 'Watch where you are going.',
+  'Oof. Plenty of room on the road, you know.', 'Careful. The ground is slick enough already.',
+  'Do you mind?', 'Steady now.',
+];
+const BUMP_LINES_GUARD = ['Move along, citizen.', 'Watch yourself.', 'Keep your hands where I can see them.', 'Step aside.'];
+const BUMP_LINES_KID = ['Hey! You nearly knocked me over!', 'You cannot catch me!', 'Sorry! Sorry!'];
+
+// Collision shapes for animals: two circles along the body (offset, radius), scaled by size.
+const BODY = { horse: [0.62, 0.4], elk: [0.55, 0.36], deer: [0.42, 0.3], goat: [0.22, 0.24], dog: [0.18, 0.2] };
 
 const LINES = {
   any: [
@@ -579,7 +592,7 @@ export class Life {
     const f = Math.min(Math.max((t - a.segStart) / l, 0), 1);
     const dx = (q[0] - p[0]) / l, dy = (q[1] - p[1]) / l;
     // Keep to one side of the lane, except on the first and last legs (door paths).
-    const lat = i === 0 || i >= a.segLen.length - 1 ? 0 : a.lateral;
+    const lat = (i === 0 || i >= a.segLen.length - 1 ? 0 : a.lateral) + (a.dodge || 0);
     return [p[0] + (q[0] - p[0]) * f - dy * lat, p[1] + (q[1] - p[1]) * f + dx * lat, dx, dy];
   }
 
@@ -593,11 +606,15 @@ export class Life {
 
     // ---- humans ----
     const visHumans = [];
+    const near = (this.near = []);
+    this.cam = cam;
     for (const a of this.agents.human) {
       this.updateHuman(a, dt, t, night, camX, camZ);
       if (a.hidden.has('*')) continue;
       const d2 = (a.pos.x - camX) ** 2 + (a.pos.z - camZ) ** 2;
       if (d2 < VIS) visHumans.push(a);
+      if (d2 < 100) { this.notice(a, dt, camX, camZ, Math.sqrt(d2)); if (d2 < 49 && a.behavior !== 'driver') near.push(a); }
+      else a.lookAmt = 0;
     }
     this.crowds.human.draw(visHumans);
     this.visibleHumans = visHumans;
@@ -612,6 +629,7 @@ export class Life {
         this.updateAnimal(a, dt, t, camX, camZ, Math.sqrt(d2));
         if (a.hidden.has('*')) continue;
         if (d2 < range) vis.push(a);
+        if (d2 < 49 && BODY[kind]) near.push(a);
       }
       this.crowds[kind].draw(vis);
     }
@@ -646,7 +664,7 @@ export class Life {
         }
         if (a.state === 'walk' && !a.path) { a.state = 'inside'; a.hidden.add('*'); a.timer = 30; return; }
         if (a.state === 'walk') {
-          a.pathT += dt * a.speedBase;
+          a.pathT += dt * a.speedBase * this.giveWay(a, dt, camX, camZ);
           const [x, y, dx, dy] = this.pointOnPath(a, a.pathT);
           a.pos.x = x; a.pos.z = -y;
           this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.03);
@@ -667,7 +685,7 @@ export class Life {
       }
       case 'guard': {
         if (a.state === 'walk' && a.path) {
-          a.pathT += dt * a.speedBase;
+          a.pathT += dt * a.speedBase * this.giveWay(a, dt, camX, camZ);
           const [x, y, dx, dy] = this.pointOnPath(a, Math.min(a.pathT, a.pathLen));
           a.pos.x = x; a.pos.z = -y;
           this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.025);
@@ -869,6 +887,73 @@ export class Life {
         }
       }
     }
+  }
+
+  // -------------------------------------------------------------- reacting to the player
+  /**
+   * Walkers who see you ahead on their path drift to the far side of it and
+   * slow down as they pass. Returns a pace factor (0..1) for this frame.
+   */
+  giveWay(a, dt, camX, camZ) {
+    const dx = a.dirX ?? 0, dy = a.dirY ?? 1;
+    const rx = camX - a.pos.x, ry = -camZ + a.pos.z; // player relative, layout coords
+    const along = rx * dx + ry * dy, side = -rx * dy + ry * dx;
+    const d = Math.hypot(rx, ry);
+    let want = 0;
+    if (along > -0.6 && along < 4 && Math.abs(side) < 1.5) want = (side >= 0 ? -1 : 1) * (1.6 - Math.abs(side) * 0.5);
+    a.dodge = (a.dodge || 0) + (want - (a.dodge || 0)) * Math.min(1, dt * 2.2);
+    const pace = d < 1.1 && along > 0 ? 0.25 : d < 2 && along > 0 ? 0.6 : 1;
+    a.pace = (a.pace ?? 1) + (pace - (a.pace ?? 1)) * Math.min(1, dt * 4);
+    // Remember the path direction for next frame.
+    if (a.path) { const q = this.pointOnPath(a, a.pathT); a.dirX = q[2]; a.dirY = q[3]; }
+    return a.pace;
+  }
+
+  /**
+   * People near you look at you: the head turns first, and people standing
+   * about turn to face you if you come close.
+   */
+  notice(a, dt, camX, camZ, d) {
+    if (a.listening > 0 || a.behavior === 'driver') return;
+    const want = Math.atan2(camX - a.pos.x, camZ - a.pos.z);
+    const look = wrapAngle(want - a.yaw);
+    const seen = d < (a.behavior === 'guard' ? 9 : 6) && Math.abs(look) < 2.1;
+    a.lookAmt = (a.lookAmt || 0) + ((seen ? 1 : 0) - (a.lookAmt || 0)) * Math.min(1, dt * 3);
+    if (a.lookAmt < 0.02) return;
+    const standing = a.state !== 'walk' && ['walker', 'guard', 'vendor', 'gossip', 'woodcutter'].includes(a.behavior);
+    if (standing && d < 2.6) a.yaw = turnToward(a.yaw, want, dt * 1.6);
+    const h = a.pose.head || [0, 0, 0];
+    const yawLook = THREE.MathUtils.clamp(wrapAngle(want - a.yaw), -1.15, 1.15);
+    a.pose.head = [h[0] * (1 - a.lookAmt), h[1] * (1 - a.lookAmt) + yawLook * a.lookAmt, h[2]];
+  }
+
+  /** Push the player's circle (p, radius r) out of nearby people and animals. Returns what it hit. */
+  pushOut(p, r) {
+    let hit = null;
+    const c = { x: 0, z: 0, r: 0 };
+    for (const a of this.near || []) {
+      if (a.hidden.has('*')) continue;
+      if (a.kind === 'human') {
+        c.x = a.pos.x; c.z = a.pos.z; c.r = 0.32 * a.size;
+        if (resolveCircle(c, p, r)) hit = a;
+        continue;
+      }
+      const [off, rad] = BODY[a.kind];
+      const s = a.size || 1, fx = Math.sin(a.yaw) * off * s, fz = Math.cos(a.yaw) * off * s;
+      for (const k of [1, -1]) {
+        c.x = a.pos.x + fx * k; c.z = a.pos.z + fz * k; c.r = rad * s;
+        if (resolveCircle(c, p, r)) hit = a;
+      }
+    }
+    return hit;
+  }
+
+  /** A short line from someone you walked into; they turn to look at you. */
+  bump(a) {
+    const r = this.rand;
+    a.listening = 2.5;
+    const pool = a.role === 'knight' || a.role === 'archer' ? BUMP_LINES_GUARD : a.role === 'kid' ? BUMP_LINES_KID : BUMP_LINES;
+    return pick(pool, r);
   }
 
   // -------------------------------------------------------------- interaction
