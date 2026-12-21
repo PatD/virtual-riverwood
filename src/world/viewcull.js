@@ -18,11 +18,6 @@ export function lightInView(frustum, p, distance) {
   return frustum.intersectsSphere(_s);
 }
 
-// Every count of lights needs its own version of each shader, so only a few
-// counts are used, and each only once its shaders are ready (see Effects.prepareLights).
-export const LIGHT_STEPS = [0, 2, 4, 8];
-export const lightStep = (n, ready = LIGHT_STEPS) => LIGHT_STEPS.find((s) => s >= n && ready.includes(s)) ?? LIGHT_STEPS.at(-1);
-
 /**
  * Could the shadow of a bounding sphere fall in view? The sphere is swept
  * along the light until it is well under the ground; it can be skipped only

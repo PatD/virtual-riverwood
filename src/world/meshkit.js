@@ -64,7 +64,7 @@ class Bucket {
 }
 
 export class MeshKit {
-  constructor() { this.buckets = new Map(); }
+  constructor(details = null) { this.buckets = new Map(); this.details = details; }
 
   bucket(mat) {
     let b = this.buckets.get(mat);
@@ -121,8 +121,12 @@ export class MeshKit {
     }
   }
 
-  /** Cylinder along Y, base at y = 0. */
-  cylinder(mat, rTop, rBottom, h, seg, m, color, { caps = true } = {}) {
+  /**
+   * Cylinder along Y, base at y = 0. `detail` names a kind of small repeated
+   * shape: where the kit has a Details collector it goes there, to be shared.
+   */
+  cylinder(mat, rTop, rBottom, h, seg, m, color, { caps = true, detail = null } = {}) {
+    if (detail && this.details) { this.details.add(detail, mat, [rTop, rBottom, h, seg, { caps }], m, color); return; }
     const b = this.bucket(mat);
     _nm.getNormalMatrix(m);
     _c.set(color);
@@ -193,16 +197,19 @@ export class MeshKit {
     else for (let i = 0; i < p.count; i++) b.index(start + i);
   }
 
-  /** Build merged meshes, one per material. */
+  /**
+   * Build merged meshes, one per material. Normals are stored in 8 bits and
+   * colours in 16 (four values each, to stay aligned): 32 bytes a vertex, not 48.
+   */
   build(materials, { castShadow = true, receiveShadow = true } = {}) {
     const group = new THREE.Group();
     for (const [name, b] of this.buckets) {
       if (!b.count) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(pack(b.nor, Int8Array, 127, 0), 4, true));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(pack(b.col, Uint16Array, 65535, 1), 4, true));
       geo.setIndex(b.count > 65535 ? new THREE.Uint32BufferAttribute(b.idx, 1) : new THREE.Uint16BufferAttribute(b.idx, 1));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, materials[name]);
@@ -212,6 +219,16 @@ export class MeshKit {
     }
     return group;
   }
+}
+
+/** Triples of numbers (-1..1 or 0..1) as whole numbers, with a fourth value added to each. */
+function pack(src, Type, max, fourth) {
+  const n = src.length / 3, out = new Type(n * 4);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, src[i * 3 + k])) * max);
+    out[i * 4 + 3] = fourth * max;
+  }
+  return out;
 }
 
 // Matrix helper: translate + yaw (+ optional pitch/roll).

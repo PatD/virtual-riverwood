@@ -157,20 +157,33 @@ export function packStones({ size, rMax, rMin, gap, skip = 0, rand }) {
   return stones;
 }
 
-// Tileable value noise (period in lattice cells), smooth-stepped.
-function makeNoise(seed) {
+// Tileable value noise (period in lattice cells), smooth-stepped. For a period
+// used over and over, noise.at(p) gives the same values from remembered lattice
+// points (x and y from 0 to p + 65), several times faster.
+export function makeNoise(seed) {
   const hash = (i, j, p) => {
     i = ((i % p) + p) % p; j = ((j % p) + p) % p;
     let h = (i * 374761393 + j * 668265263 + seed * 2147483647) | 0;
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
-  return (x, y, p) => {
+  const noise = (x, y, p) => {
     const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
     const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
     const a = hash(i, j, p), b = hash(i + 1, j, p), c = hash(i, j + 1, p), d = hash(i + 1, j + 1, p);
     return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
   };
+  noise.at = (p) => {
+    const w = Math.ceil(p) + 68, T = new Float64Array(w * w);
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) T[j * w + i] = hash(i, j, p);
+    return (x, y) => {
+      const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, k = j * w + i;
+      const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      const a = T[k], b = T[k + 1], c = T[k + w], d = T[k + w + 1];
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+  };
+  return noise;
 }
 
 /**
@@ -195,7 +208,9 @@ function paintStones({ size = 1024, rMax = 46, rMin = 6, gap = 2.5, loose = fals
   const grimeAt = (x, y) => {
     let v = 0;
     for (const p of patches) {
-      const d = Math.hypot(wrapD(p.x - x), wrapD(p.y - y)) / p.rad;
+      const dx = wrapD(p.x - x), dy = wrapD(p.y - y);
+      if (dx * dx + dy * dy > p.rad * p.rad * 1.0001) continue; // most pixels are far from most patches
+      const d = Math.hypot(dx, dy) / p.rad;
       if (d < 1) v = Math.max(v, p.k * (1 - d * d));
     }
     return v;
@@ -263,6 +278,7 @@ function paintStones({ size = 1024, rMax = 46, rMin = 6, gap = 2.5, loose = fals
   const owned = new Uint8Array(size * size);
   // Default everything to earth first
   for (let o = 0; o < D.length; o += 4) { D[o] = 80; D[o + 1] = 70; D[o + 2] = 60; D[o + 3] = 255; B[o] = B[o + 1] = B[o + 2] = 20; B[o + 3] = 255; }
+  const n9 = noise.at(size / 9), n40 = noise.at(size / 40), n3 = noise.at(size / 3), n22 = noise.at(size / 22), n18 = noise.at(size / 18), n7 = noise.at(size / 7), n6 = noise.at(size / 6), n14 = noise.at(size / 14);
   const round = gap * 3; // corner rounding
   for (const s of seeds) {
     const R = Math.ceil(s.r + rMax * 0.6);
@@ -294,12 +310,12 @@ function paintStones({ size = 1024, rMax = 46, rMin = 6, gap = 2.5, loose = fals
 
   function paint(s, x, y, bx, by, edge, o) {
       // Ragged rock outline and joints that widen and narrow
-      edge += (noise(x / 9, y / 9, size / 9) - 0.5) * gap * 1.6;
-      const joint = gap * (0.6 + noise(x / 40 + 3, y / 40, size / 40) * 1.1);
+      edge += (n9(x / 9, y / 9) - 0.5) * gap * 1.6;
+      const joint = gap * (0.6 + n40(x / 40 + 3, y / 40) * 1.1);
       // Joint fill: earth, grit, packed snow
-      const nE = noise(x / 3, y / 3, size / 3);
+      const nE = n3(x / 3, y / 3);
       const mud = grimeAt(x, y);
-      const snowy = mud < 0.4 && noise(x / 22 + 11, y / 22, size / 22) > 0.7;
+      const snowy = mud < 0.4 && n22(x / 22 + 11, y / 22) > 0.7;
       let jr = 78 + nE * 34, jg = 68 + nE * 30, jb = 58 + nE * 26;
       jr -= mud * 26; jg -= mud * 24; jb -= mud * 20;
       if (snowy) { jr = 226 + nE * 20; jg = 232 + nE * 18; jb = 238 + nE * 14; }
@@ -318,7 +334,7 @@ function paintStones({ size = 1024, rMax = 46, rMin = 6, gap = 2.5, loose = fals
       B[o] = B[o + 1] = B[o + 2] = Math.max(0, Math.min(255, 60 + h * 195));
       // Rock colour, speckle and a light top-left sheen
       const sp = noise(x / s.grain + s.phase, y / s.grain, size / s.grain) - 0.5;
-      const big = noise(x / 18 + s.phase, y / 18, size / 18) - 0.5;
+      const big = n18(x / 18 + s.phase, y / 18) - 0.5;
       let cr = s.c[0] + sp * 30 + big * 26, cg = s.c[1] + sp * 30 + big * 24, cb = s.c[2] + sp * 28 + big * 22;
       const sheen = Math.max(0, 1 - Math.hypot(lx + 0.25, ly + 0.3) * 1.5) * dome;
       cr += sheen * 26; cg += sheen * 26; cb += sheen * 28;
@@ -327,18 +343,18 @@ function paintStones({ size = 1024, rMax = 46, rMin = 6, gap = 2.5, loose = fals
       cr -= rim * 34; cg -= rim * 34; cb -= rim * 32;
       // Dirt: creeps in from the edges, blotchy, heavier under patches
       if (s.grime > 0) {
-        const blot = noise(x / 7 + s.phase, y / 7 + 5, size / 7);
+        const blot = n7(x / 7 + s.phase, y / 7 + 5);
         const creep = 1 - Math.min(1, inner / (rr * 0.6));
         const d = Math.min(1, s.grime * (0.35 + creep * 0.7) + (blot > 0.7 - s.grime * 0.3 ? s.grime * 0.6 : 0));
         cr += (84 - cr) * d * 0.7; cg += (66 - cg) * d * 0.7; cb += (48 - cb) * d * 0.7;
       }
       if (s.moss) {
-        const m = Math.max(0, noise(x / 6 + s.phase, y / 6, size / 6) * 1.6 - 0.6) * (1 - dome * 0.6);
+        const m = Math.max(0, n6(x / 6 + s.phase, y / 6) * 1.6 - 0.6) * (1 - dome * 0.6);
         cr += (70 - cr) * m; cg += (92 - cg) * m; cb += (48 - cb) * m;
       }
       if (s.soot) { cr *= 0.55; cg *= 0.55; cb *= 0.56; }
       if (s.frost) {
-        const fn = noise(x / 14 + s.phase, y / 14 + 9, size / 14);
+        const fn = n14(x / 14 + s.phase, y / 14 + 9);
         const f = Math.max(0, Math.min(1, (fn - 0.45) / 0.3)) * dome * 0.55;
         cr += (238 - cr) * f; cg += (242 - cg) * f; cb += (248 - cb) * f;
       }

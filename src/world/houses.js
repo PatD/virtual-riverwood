@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshKit, mat4 } from './meshkit.js';
+import { Details } from './details.js';
 import { mulberry32 } from './data.js';
 import * as P from './props.js';
 import { themeFor } from './businesses.js';
@@ -57,6 +58,7 @@ export class Village {
     this.materials = materials;
     this.groundAt = (X, Z) => this.world.groundAt(X, Z);
     this.kits = new Map(); // chunk key -> MeshKit
+    this.details = new Details(); // small shapes shared by every house
     this.colliders = []; // {x, z, hx, hz, yaw} in scene coords (OBB)
     this.circles = []; // small round obstacles {x, z, r}
     this.platforms = []; // walkable tops {x, z, hx, hz, yaw, top}: door steps
@@ -75,7 +77,7 @@ export class Village {
   kitAt(x, y) {
     const key = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
     let k = this.kits.get(key);
-    if (!k) this.kits.set(key, (k = new MeshKit()));
+    if (!k) this.kits.set(key, (k = new MeshKit(this.details)));
     return k;
   }
 
@@ -109,6 +111,8 @@ export class Village {
     // Each kit is let go as soon as its meshes exist: together they hold every
     // vertex of the village a second time.
     for (const [key, kit] of this.kits) { this.group.add(kit.build(this.materials)); this.kits.delete(key); }
+    this.detailGroup = this.details.build(this.materials);
+    this.group.add(this.detailGroup);
     // Signs sit in their own group so the chunk culler leaves them alone.
     const signs = new THREE.Group();
     signs.name = 'signs';
@@ -569,8 +573,8 @@ export class Village {
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       for (let i = 0; i < n; i++) {
         const y = y0 + (i + 0.5) * step, len = stick + r;
-        if (i % 2 === 0) kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2 - r), y, v * (d / 2), 0, 0, -u * Math.PI / 2), end);
-        else kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2), y, v * (d / 2 - r), 0, v * Math.PI / 2, 0), end);
+        if (i % 2 === 0) kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2 - r), y, v * (d / 2), 0, 0, -u * Math.PI / 2), end, { detail: 'log' });
+        else kit.cylinder('plank', r, r * 1.04, len, 5, M(root, u * (w / 2), y, v * (d / 2 - r), 0, v * Math.PI / 2, 0), end, { detail: 'log' });
       }
     }
   }
@@ -672,7 +676,8 @@ export class Village {
       const mid = 1 - Math.abs(x) / (len / 2);
       const h = 0.12 + rand() * rand() * (0.35 + mid * 0.7);
       const r = 0.025 + h * 0.06;
-      kit.cylinder('ice', r, 0.004, h, 4, M(root, x, y - h + 0.04, z, rand() * 2), '#dfeefa', { caps: false });
+      // One icicle shape, stretched to size.
+      kit.cylinder('ice', 1, 0.09, 1, 4, M(root, x, y - h + 0.04, z, rand() * 2).scale(new THREE.Vector3(r, h, r)), '#dfeefa', { caps: false, detail: 'icicle' });
       x += 0.18 + rand() * 0.45;
     }
   }
