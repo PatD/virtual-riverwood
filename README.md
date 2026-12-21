@@ -82,13 +82,24 @@ The site is a Progressive Web App. After the first online visit, a service worke
 
 - `public/data/riverwood.json`: boundary, streets, building footprints (as oriented boxes), water, parks
 - `public/data/height.bin`: a 4 m heightfield (uint16 centimetres)
+- `public/data/trees.bin`: every tree, 6 bytes each (position, height, how evergreen), from `scripts/bake-trees.mjs`
 
 The fog wall follows the OSM "Riverwood" neighbourhood outline, extended in the north-east to take in the Food Lion plaza on Pritchard Road and the Riverwood Ranch townhomes. That edge is `NE_EDGE` in the bake script.
 
 ```bash
-NODE_USE_ENV_PROXY=1 node scripts/bake-data.mjs   # fresh download (cached in .cache/)
-node scripts/bake-data.mjs --offline               # re-bake from the cache
+NODE_USE_ENV_PROXY=1 npm run bake-data             # streets, terrain, then trees (cached in .cache/)
+node scripts/bake-data.mjs --offline               # re-bake the streets and terrain from the cache
+npm run bake-trees                                 # trees only (run after bake-data)
 ```
+
+### Trees
+
+Every tree stands where a real one does. Two sources go into `trees.bin`:
+
+- **Where, and how tall:** the 1 m High Resolution Canopy Height Map from WRI and Meta. It is built from Maxar satellite imagery of this area taken between December 2018 and April 2019, and calibrated against NASA's GEDI space lidar. The bake picks out individual crowns as height peaks. The model is smooth, so a wood is often one flat top, and the rest of each canopy patch is filled at a natural trunk spacing using the canopy height at each spot. The result keeps the real wooded buffers between streets, the open fairways and the scattered yard trees.
+- **Evergreen or bare:** the USGS 3D Elevation Program lidar for Johnston County (2014), flown in winter with the leaves off. Laser pulses pass through bare hardwoods to the ground but stop in pine needles. The share of last returns caught in the canopy (over about 12 m) says how evergreen each spot is. Pines become snow-laden conifers and hardwoods become leafless winter trees, so the mix of each stand matches the real one.
+
+Trunks are kept off the streets and out of the houses, and the band right at the fog wall stays clear. There are about 19,000 trees, 12,000 of them inside the neighbourhood, which is close to the old procedural forest's budget.
 
 ## How it's put together
 
@@ -122,7 +133,7 @@ src/
     signs.js         hanging shop signs with each business's name and emblem
     doors.js         which door you're at and who lives or trades behind it
     interiors.js     builds the room behind a door, with its furniture and people
-    vegetation.js    snowy pines (instanced) and boulders
+    vegetation.js    real trees (instanced snowy pines and bare hardwoods) and boulders
     effects.js       chimney smoke, flames, nearby fire and lantern lights
     collision.js     spatial hash for walls, props and trunks
   life/
@@ -141,6 +152,8 @@ The look is an original Nordic-frontier style inspired by classic snowy fantasy 
 
 - Streets, buildings and water: © OpenStreetMap contributors, ODbL
 - Elevation: AWS Terrain Tiles (Mapzen)
+- Tree positions and heights: High Resolution Canopy Height Maps by WRI and Meta (Tolan et al. 2024), CC BY 4.0, from Maxar imagery
+- Evergreen/hardwood split: U.S. Geological Survey 3D Elevation Program lidar (public domain)
 - Weather: Open-Meteo (CC BY 4.0)
 - Fonts: Cinzel and Alegreya (SIL Open Font License), via Fontsource
 - Rendering: three.js
