@@ -19,6 +19,7 @@ import { HUD } from './ui/hud.js';
 import { Dragon } from './dragon.js';
 import { Controls, keyOf } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
+import { buildStreetSigns } from './world/streetsigns.js';
 import { chooseHoles, buildIceFishing } from './world/icefishing.js';
 import { Doors } from './world/doors.js';
 import { placeShops } from './world/shops.js';
@@ -113,6 +114,9 @@ async function init() {
   // Waystones go in before the trees so no pine grows through one.
   const waystones = chooseWaystones(world, 8);
   scene.add(buildWaystones(world, ground, village, waystones));
+  // A carved street sign at every corner but the roundabout.
+  const streetSigns = buildStreetSigns(world, ground, village);
+  scene.add(streetSigns.group);
   // Frozen ponds and pools become ice-fishing camps.
   const fishing = buildIceFishing(world, village, chooseHoles(world));
   scene.add(fishing.group);
@@ -591,7 +595,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { streetSigns, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {
