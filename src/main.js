@@ -7,6 +7,7 @@ import { Atmosphere } from './world/atmosphere.js';
 import { FogWall } from './world/fogwall.js';
 import { makeMaterials } from './world/textures.js';
 import { freeAfterUpload } from './world/memory.js';
+import { shadowInView, viewFrustum } from './world/viewcull.js';
 import { Village } from './world/houses.js';
 import { buildVegetation } from './world/vegetation.js';
 import { buildCommons } from './world/commons.js';
@@ -294,7 +295,7 @@ async function init() {
     if ((o.isMesh || o.isInstancedMesh) && o.geometry?.boundingSphere && !o.userData.center && o.parent && (o.parent.parent?.name === 'village' || o.parent.name === 'vegetation')) {
       o.userData.center = o.geometry.boundingSphere.center.clone();
     }
-    if (o.userData.center) cullables.push(o);
+    if (o.userData.center) { cullables.push(o); o.userData.casts = o.castShadow; }
   });
 
   // Once on the graphics card, the big static shapes and paintings needn't stay here too.
@@ -509,6 +510,7 @@ async function init() {
   let lensAmt = 0; // 0 on foot, 1 as a raven
   let cullR = CULL;
   const shadowFocus = new THREE.Vector3();
+  const frustum = new THREE.Frustum(), sunward = new THREE.Vector3();
   const loop = () => {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.05);
@@ -552,6 +554,7 @@ async function init() {
     const fov = BASE_FOV + 26 * lensAmt;
     const far = 2000 + 2600 * Math.min(1, alt / 400);
     if (Math.abs(camera.fov - fov) > 0.01 || camera.far !== far) { camera.fov = fov; camera.far = far; camera.updateProjectionMatrix(); }
+    viewFrustum(camera, frustum);
     atmosphere.fogScale = 1 / (1 + alt / 40);
     atmosphere.shadowFocus = flying ? shadowFocus.set(camera.position.x, camera.position.y - alt, camera.position.z) : null;
     touch?.setFlying(player.flying);
@@ -570,7 +573,7 @@ async function init() {
       atmosphere.extraFog = near * near * 0.035;
       atmosphere.update(dt, camera.position);
       fogwall.update(dt, scene.fog.color, flying ? (alt + 60) * 1.8 : 0);
-      effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
+      effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather, frustum);
       carriages.update(dt, camera.position);
       boats.update(dt, camera.position);
       life.hour = atmosphere.hour;
@@ -595,11 +598,18 @@ async function init() {
         o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < cullR;
       }
     }
+    // Leave out of the shadow pass whatever can only cast shadows out of sight.
+    if (!inside && renderer.shadowMap.enabled) {
+      sunward.subVectors(atmosphere.sun.target.position, atmosphere.sun.position).normalize();
+      for (const o of cullables) if (o.visible && o.userData.casts) o.castShadow = shadowInView(frustum, o.boundingSphere || o.geometry.boundingSphere, sunward);
+    }
     if (lensAmt > 0 && !inside) lens.render(scene, camera, lensAmt);
     else renderer.render(inside ? interiors.scene : scene, camera);
     requestAnimationFrame(loop);
   };
   loop();
+  // With the village on screen, ready the cheaper shaders for when few fires are near.
+  effects.prepareLights(renderer, scene, camera).catch((e) => console.warn('light shaders', e));
 
   // Handy for debugging in the console.
   window.riverwood = { streetSigns, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
