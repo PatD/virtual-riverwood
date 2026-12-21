@@ -18,7 +18,8 @@ const OFFLINE = process.argv.includes('--offline');
 
 // Riverwood neighbourhood relation in OSM, plus a margin around its bounding box.
 const RELATION_ID = 13972099;
-const BBOX = { s: 35.678, w: -78.442, n: 35.7025, e: -78.414 };
+// The west edge reaches over the Neuse River so its far bank sits inside the terrain.
+const BBOX = { s: 35.678, w: -78.4445, n: 35.7025, e: -78.414 };
 const ORIGIN = { lat: 35.6906264, lon: -78.429813 };
 const TILE_Z = 15;
 const HEIGHT_STEP = 4; // metres between heightmap samples
@@ -168,6 +169,97 @@ const NE_EDGE = [[520, 870], [640, 915], [800, 895], [905, 770], [1000, 650], [1
   boundary.splice(i0 + 1, i1 - i0 - 1, ...NE_EDGE);
 }
 
+// ---------- the Neuse River and the Clayton River Walk ----------
+// West of Riverwood the Neuse runs south past the nature preserve, with the
+// River Walk greenway along its east bank. The fog wall is moved out past the
+// river's far bank so the whole bank, the trail and the water are in play.
+const RIVER_Y = [-1320, 560]; // stretch of river kept (local north metres)
+const river = (() => {
+  const parts = [...ways.values()].filter((w) => w.tags?.waterway === 'river' && w.tags?.name === 'Neuse River').map((w) => w.nodes);
+  // Chain the centreline ways end to end.
+  let line = parts.shift();
+  while (parts.length) {
+    const i = parts.findIndex((p) => p[0] === line.at(-1) || p.at(-1) === line[0]);
+    if (i < 0) break;
+    const p = parts.splice(i, 1)[0];
+    line = p[0] === line.at(-1) ? line.concat(p.slice(1)) : p.concat(line.slice(1));
+  }
+  let pts = line.map((id) => nodes.get(id)).filter(Boolean).map((n) => project(n.lat, n.lon));
+  if (pts[0][1] < pts.at(-1)[1]) pts.reverse(); // flows north to south here
+  // Resample every 6 m, then smooth the kinks out of the survey line.
+  const dense = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
+    for (let k = 0; k < n; k++) dense.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  dense.push(pts.at(-1));
+  const smooth = (arr, r) => arr.map((_, i) => {
+    let sx = 0, sy = 0, n = 0;
+    for (let k = Math.max(0, i - r); k <= Math.min(arr.length - 1, i + r); k++) { sx += arr[k][0]; sy += arr[k][1]; n++; }
+    return [sx / n, sy / n];
+  });
+  const line2 = smooth(dense, 3).filter((p) => p[1] > RIVER_Y[0] && p[1] < RIVER_Y[1]);
+  // Banks: the river-area multipolygon's outlines, densified.
+  const bank = [];
+  const rb = rels.find((r) => r.tags?.water === 'river' && r.members.some((m) => ways.has(m.ref)));
+  for (const m of rb?.members || []) {
+    const w = ways.get(m.ref);
+    if (!w) continue;
+    const q = wayPts(w);
+    for (let i = 0; i < q.length - 1; i++) {
+      const a = q[i], b = q[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
+      for (let k = 0; k < n; k++) bank.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+    }
+  }
+  const out = [];
+  for (let i = 0; i < line2.length; i++) {
+    const p = line2[i], a = line2[Math.max(0, i - 2)], b = line2[Math.min(line2.length - 1, i + 2)];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / L, ty = (b[1] - a[1]) / L;
+    const nx = -ty, ny = tx; // left of the flow (the east bank, flowing south)
+    let left = Infinity, right = Infinity;
+    for (const q of bank) {
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      if (Math.abs(dx) > 80 || Math.abs(dy) > 80) continue;
+      if (Math.abs(dx * tx + dy * ty) > 5) continue;
+      const s = dx * nx + dy * ny;
+      if (s > 0) left = Math.min(left, s); else right = Math.min(right, -s);
+    }
+    out.push([p[0], p[1], Number.isFinite(left) ? left : 17, Number.isFinite(right) ? right : 17]);
+  }
+  // Keep widths believable and smooth (the mapped banks are rough in places).
+  for (let pass = 0; pass < 3; pass++)
+    for (const k of [2, 3]) {
+      const v = out.map((q) => q[k]);
+      for (let i = 0; i < out.length; i++) {
+        let s = 0, n = 0;
+        for (let j = Math.max(0, i - 3); j <= Math.min(out.length - 1, i + 3); j++) { s += Math.min(28, Math.max(8, v[j])); n++; }
+        out[i][k] = s / n;
+      }
+    }
+  return out.map(([x, y, l, r]) => [r1(x), r1(y), r1(l), r1(r)]);
+})();
+
+// Move the fog wall's west edge out past the river's far bank, from just south
+// of the preserve to where the river bends away north-west.
+{
+  const W_START = [-516.1, -909.3], W_END = [-603.3, 407.4];
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1;
+  const i0 = boundary.findIndex((p) => near(p, W_START));
+  const i1 = boundary.findIndex((p) => near(p, W_END));
+  if (i0 < 0 || i1 < 0 || i1 <= i0) throw new Error('Riverwood outline changed in OSM; update the river edge');
+  const FAR = 26; // metres of far bank inside the wall
+  const edge = [];
+  // South to north along the far (west) bank.
+  for (let i = river.length - 1; i >= 0; i -= 3) {
+    const [x, y, , r] = river[i];
+    if (y < -945 || y > 425) continue;
+    const a = river[Math.max(0, i - 2)], b = river[Math.min(river.length - 1, i + 2)];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; // right of flow (west)
+    edge.push([r1(x + nx * (r + FAR)), r1(y + ny * (r + FAR))]);
+  }
+  boundary.splice(i0 + 1, i1 - i0 - 1, ...edge);
+}
+
 const KEEP_MARGIN = 140; // things this far outside the fog wall are still drawn (they fade into fog)
 const near = (p) => pointInPoly(p, boundary) || distToPoly(p, boundary) < KEEP_MARGIN;
 const centroid = (pts) => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
@@ -178,6 +270,8 @@ const out = {
   origin: ORIGIN,
   boundary,
   roads: [], buildings: [], water: [], waterways: [], areas: [], pois: [],
+  // Neuse River centreline, flowing south: [x, y, width to east bank, width to west bank]
+  river: { n: 'Neuse River', pts: river },
 };
 
 for (const w of ways.values()) {
@@ -187,7 +281,7 @@ for (const w of ways.values()) {
   if (pts.length < 2) continue;
   if (t.highway) {
     if (!pts.some(near)) continue;
-    out.roads.push({ t: t.highway, n: t.name, pts, ...pick(t, ['lanes', 'service', 'oneway']) });
+    out.roads.push({ t: t.highway, n: t.name, pts, ...pick(t, ['lanes', 'service', 'oneway', 'bridge']) });
   } else if (t.building) {
     const c = centroid(pts);
     if (!near(c)) continue;
@@ -212,7 +306,29 @@ for (const w of ways.values()) {
 for (const r of rels) {
   const t = r.tags || {};
   if (r.id === RELATION_ID) continue;
-  if (t.natural === 'water') for (const ring of assembleRings(r, 'outer')) out.water.push({ n: t.name, w: t.water, pts: ring });
+  if (t.building && t.type === 'multipolygon') {
+    // Big buildings drawn with courtyards (Riverwood Middle School is one).
+    const ring = assembleRings(r, 'outer').sort((a, b) => Math.abs(polyArea(b)) - Math.abs(polyArea(a)))[0];
+    if (!ring || ring.length < 4) continue;
+    const pts = ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1] ? ring.slice(0, -1) : ring;
+    const c = centroid(pts);
+    if (!near(c)) continue;
+    const holes = assembleRings(r, 'inner').reduce((s, h) => s + Math.abs(polyArea(h)), 0);
+    out.buildings.push({
+      id: r.id, rel: 1, ...obb(pts),
+      area: Math.round(Math.abs(polyArea(pts)) - holes),
+      inside: pointInPoly(c, boundary) ? 1 : 0,
+      ...pick(t, ['building', 'building:levels', 'addr:housenumber', 'addr:street', 'name', 'amenity']),
+    });
+    continue;
+  }
+  if (t.natural === 'water' && t.water !== 'river') for (const ring of assembleRings(r, 'outer')) out.water.push({ n: t.name, w: t.water, pts: ring });
+}
+// School buildings carry no name in OSM; their grounds do.
+for (const b of out.buildings) {
+  if (b.building !== 'school' || b.name) continue;
+  const g = out.areas.find((a) => a.k === 'school' && a.n && pointInPoly(b.c, a.pts));
+  if (g) b.name = g.n;
 }
 for (const n of nodes.values()) {
   const t = n.tags;

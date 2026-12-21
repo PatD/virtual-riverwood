@@ -49,7 +49,19 @@ export class HUD {
       if (!a.n || !a.pts.length) continue;
       const c = a.pts.reduce((s, p) => [s[0] + p[0] / a.pts.length, s[1] + p[1] / a.pts.length], [0, 0]);
       if (!this.world.insideBoundary(c[0], c[1])) continue;
-      marks.push({ x: c[0], y: c[1], name: a.n, short: nice[a.k] || a.n });
+      // Schools keep their real names so each can be found on the map.
+      const short = a.k === 'school' ? a.n.replace(/ School$/, '') : nice[a.k] || a.n;
+      marks.push({ x: c[0], y: c[1], name: a.n, short });
+    }
+    const R = this.world.river;
+    if (R) {
+      // Label the river where it runs past the middle of the village's west side.
+      let best = null;
+      for (let i = 0; i < R.n; i += 4) {
+        const d = this.world.boundaryDistance(R.x[i], R.y[i]).d;
+        if (d > 20 && (!best || Math.abs(R.y[i] + 300) < Math.abs(best[1] + 300))) best = [R.x[i], R.y[i]];
+      }
+      if (best) marks.push({ x: best[0], y: best[1], name: 'Neuse River', short: 'Neuse River' });
     }
     for (const p of L.pois) {
       if (p.amenity === 'supermarket' || p.name === 'Food Lion') marks.push({ x: p.p[0], y: p.p[1], name: 'Market Hall', short: 'Market' });

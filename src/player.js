@@ -16,6 +16,7 @@ export const RUN = 9.5;
 const JUMP_SPEED = 5.4; // m/s upward: about a 1.1 m hop
 const GRAVITY = 13.5;
 const WALL_KEEP = 5; // metres the player is held back from the fog wall
+const RIVER_KEEP = 0.6; // metres the player is held back from the river's edge
 const MAX_SUBSTEP = RADIUS * 0.6; // swept movement: never skip past a thin rail
 const STEEP = 0.75; // rise over run where banks start to slow you (about 37°)
 const CLIFF = 1.25; // rise over run you cannot walk up at all (about 51°)
@@ -42,6 +43,7 @@ export class Player {
     this.onStep = () => {};
     this.onWall = () => {};
     this.onLand = () => {};
+    this.onRiver = () => {};
     this.onBump = () => {}; // (thing) when you walk into a person, an animal or a cart
     this.onFlap = () => {}; // (strength) a wingbeat
     this.onCeiling = () => {}; // reached the highest a raven may climb
@@ -219,7 +221,18 @@ export class Player {
         this.onWall();
       }
       this.wallDist = b.d;
-    } else this.wallDist = Infinity;
+      // The river is too fast and cold to wade: hold the player at the water's
+      // edge (a jetty or footbridge underfoot is fine).
+      const R = this.world.river;
+      const q = R && R.query(p.x, -p.z, (this._rq ||= {}));
+      this.riverEdge = q ? -q.edge : Infinity;
+      if (q && q.edge > -RIVER_KEEP && !(this.space.collision.floorAt?.(p.x, p.z) > q.level)) {
+        const push = q.edge + RIVER_KEEP, side = q.lat >= 0 ? 1 : -1;
+        const nx = R.nx(q.i), ny = R.ny(q.i);
+        p.x += nx * side * push; p.z -= ny * side * push;
+        this.onRiver();
+      }
+    } else { this.wallDist = Infinity; this.riverEdge = Infinity; }
 
     const moved = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
     this.pos.x = p.x; this.pos.z = p.z;
@@ -323,7 +336,9 @@ export class Player {
     }
     this.wallDist = b.d;
 
-    const g = this.space.groundAt(p.x, p.z);
+    // Over the river the floor is the water, not its bed.
+    const rq = this.world.river?.query(p.x, -p.z, (this._rq ||= {}));
+    const g = Math.max(this.space.groundAt(p.x, p.z), rq && rq.edge > 0 ? rq.level : -Infinity);
     const roof = this.space.collision.roofAt ? this.space.collision.roofAt(p.x, p.z) : -Infinity;
     const floor = flightFloor(g, roof);
     if (y < floor) { y = THREE.MathUtils.lerp(y, floor, 1 - Math.exp(-dt * 12)); if (y < floor - 1.5) y = floor - 1.5; cur.y = Math.max(cur.y, 0); }

@@ -182,7 +182,16 @@ export class GroundMap {
       this.fill(w.pts, '#7f9fb3', { alpha: 0.45, blur: 10 });
       this.block(w.pts);
     }
+    const R = this.world.river;
+    if (R) {
+      // Wet, dark gravel and rimed stones along the open river; the water mesh covers the rest.
+      this.fill(R.polygon(5, 2), '#cdd5d8', { blur: 4 });
+      this.fill(R.polygon(2, 2), '#8e9594', { alpha: 0.8, blur: 3 });
+      this.fill(R.polygon(0, 2), '#4c5a5e');
+      this.block(R.polygon(2, 2));
+    }
     for (const w of L.waterways) {
+      if (w.t === 'river' && R) continue;
       const width = w.t === 'river' ? 16 : w.t === 'stream' ? 3 : 2;
       this.stroke(w.pts, width + 3, '#d4dee6', { blur: 2 });
       this.stroke(w.pts, width, '#5d7485', { alpha: 0.9 });

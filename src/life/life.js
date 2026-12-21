@@ -221,6 +221,18 @@ function humanFish(pose, t, seed) {
   pose.head = [0.35, 0, 0];
 }
 
+/** Rowing, facing the stern: c = 1 at the catch (reaching forward), -1 at the finish (pulled in). */
+export function humanRow(pose, c) {
+  humanSit(pose, 0, 0);
+  const k = (c + 1) / 2; // 1 = catch, 0 = finish
+  pose.torso = [-0.22 + 0.6 * k, 0, 0];
+  pose.armL = [-0.55 - 0.8 * k, 0, 0.28]; pose.armR = [-0.55 - 0.8 * k, 0, -0.28];
+  pose.foreL = [-1.45 + 1.3 * k, 0, 0]; pose.foreR = [-1.45 + 1.3 * k, 0, 0];
+  pose.legL = [-1.25 - 0.35 * k, 0, 0.12]; pose.legR = [-1.25 - 0.35 * k, 0, -0.12];
+  pose.shinL = [1.2 + 0.5 * k, 0, 0]; pose.shinR = [1.2 + 0.5 * k, 0, 0];
+  pose.head = [0.1 - 0.2 * k, 0, 0];
+}
+
 function quadWalk(pose, ph, amt, run) {
   const s = Math.sin(ph) * (run ? 0.9 : 0.45) * amt;
   pose.legFL = [s, 0, 0]; pose.legBR = [s, 0, 0];
@@ -480,7 +492,23 @@ export class Life {
       this.dress(a, r, 'fisher');
       a.yaw = Math.atan2(s.hole[0] - s.p[0], -(s.hole[1] - s.p[1]));
       a.state = 'sit';
-      a.street = s.kind === 'pool' ? 'the frozen pool' : 'the pond';
+      a.street = s.kind === 'pool' ? 'the frozen pool' : s.kind === 'river' ? (s.jetty ? 'the jetty' : 'the river bank') : 'the pond';
+      if (s.kind === 'river') { a.hidden.add('rod'); a.hidden.delete('longrod'); }
+    }
+
+    // Walkers on the River Walk, some with a dog, strolling its length and back.
+    const trail = this.world.trail;
+    if (trail && trail.length > 4) {
+      const segLen = [];
+      let total = 0;
+      for (let i = 0; i < trail.length - 1; i++) { const l = Math.hypot(trail[i + 1][0] - trail[i][0], trail[i + 1][1] - trail[i][1]) || 0.01; segLen.push(l); total += l; }
+      for (let i = 0; i < 7; i++) {
+        const a = this.newAgent('human', trail[0][0], trail[0][1], { behavior: 'hiker' });
+        this.dress(a, r, r() < 0.15 ? 'kid' : 'villager');
+        Object.assign(a, { path: trail, segLen, pathLen: total, seg: 0, segStart: 0, pathT: r() * total, dir: r() < 0.5 ? 1 : -1, state: 'walk', speedBase: 1.15 + r() * 0.3, street: 'the River Walk' });
+        a.lateral = 0.55;
+        if (r() < 0.45) this.addDog(a);
+      }
     }
 
     // Chickens, goats and horses in yards
@@ -857,6 +885,38 @@ export class Life {
         humanWarm(pose, t, a.seed);
         return;
       }
+      case 'hiker': {
+        if (night) { a.hidden.add('*'); if (a.dog) a.dog.hidden.add('*'); return; }
+        a.hidden.delete('*'); if (a.dog) a.dog.hidden.delete('*');
+        if (a.state === 'linger') {
+          // A pause at the end of the walk, looking out at the river.
+          a.timer -= dt;
+          humanIdle(pose, t, a.seed);
+          this.setGround(a);
+          if (a.timer <= 0) { a.state = 'walk'; a.dir = -a.dir; }
+          return;
+        }
+        a.pathT += a.dir * dt * a.speedBase * this.giveWay(a, dt, camX, camZ);
+        if (a.pathT <= 0 || a.pathT >= a.pathLen) {
+          a.pathT = Math.max(0, Math.min(a.pathLen, a.pathT));
+          a.state = 'linger'; a.timer = 10 + this.rand() * 25;
+        }
+        a.lateral = 0.55 * a.dir;
+        const [x, y, dx, dy] = this.pointOnPath(a, a.pathT);
+        a.pos.x = x; a.pos.z = -y;
+        this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.03);
+        a.yaw = turnToward(a.yaw, Math.atan2(dx * a.dir, -dy * a.dir), dt * 6);
+        a.phase += dt * a.speedBase * 3.4;
+        humanWalk(pose, a.phase, 1);
+        return;
+      }
+      case 'boater': {
+        // Placed on its seat by Boats.update each frame; here only the pose.
+        if (a.boatPose === 'row' || a.boatPose === 'steer') humanRow(pose, a.stroke || 0);
+        else if (a.boatPose === 'fish') humanFish(pose, t, a.seed);
+        else humanTalk(pose, t, a.seed), (pose.legL = [-1.5, 0, 0.08]), (pose.legR = [-1.5, 0, -0.08]), (pose.shinL = [1.45, 0, 0]), (pose.shinR = [1.45, 0, 0]);
+        return;
+      }
       case 'fisher': {
         if (night) { a.hidden.add('*'); return; }
         a.hidden.delete('*');
@@ -1083,7 +1143,7 @@ export class Life {
     const pace = d < 1.1 && along > 0 ? 0.25 : d < 2 && along > 0 ? 0.6 : 1;
     a.pace = (a.pace ?? 1) + (pace - (a.pace ?? 1)) * Math.min(1, dt * 4);
     // Remember the path direction for next frame.
-    if (a.path) { const q = this.pointOnPath(a, a.pathT); a.dirX = q[2]; a.dirY = q[3]; }
+    if (a.path) { const q = this.pointOnPath(a, a.pathT), k = a.dir || 1; a.dirX = q[2] * k; a.dirY = q[3] * k; }
     return a.pace;
   }
 
@@ -1159,6 +1219,9 @@ export class Life {
   }
 
   roleLabel(a) {
+    if (a.behavior === 'boater') return a.role === 'fisher' ? 'River fisher' : a.role === 'boatman' ? 'Boatman' : 'Passenger';
+    if (a.spot?.kind === 'river') return 'River fisher';
+    if (a.behavior === 'hiker') return 'Walker on the River Walk';
     return { shoveller: 'Neighbour', sweeper: 'Shopkeeper', woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter' }[a.role] || 'Villager';
   }
 
