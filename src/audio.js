@@ -264,6 +264,138 @@ export class Soundscape {
     }
   }
 
+  // ---- the dragon ----
+
+  /** Loudness for a dragon sound at a distance: it carries a long way. */
+  dragonLevel(dist, reach = 900) {
+    return Math.max(0, 1 - dist / reach) ** 1.4;
+  }
+
+  /**
+   * A dragon's roar: two rough, detuned low voices that swell, rise and fall,
+   * through a growl of noise and a hard clipper, with a long echo off the hills.
+   */
+  roar(dist = 30, long = 1) {
+    if (!this.ctx || !this.enabled) return;
+    const level = this.dragonLevel(dist);
+    if (level < 0.01) return;
+    const ctx = this.ctx, t = ctx.currentTime, len = 2.6 * long;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.9 * level, t + 0.35);
+    out.gain.setValueAtTime(0.9 * level, t + len * 0.6);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    // Far off, only the low part of it reaches you.
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.value = 600 + 3400 * Math.max(0, 1 - dist / 250);
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 4); }
+    shaper.curve = curve;
+    const pre = ctx.createGain(); pre.gain.value = 0.6;
+    pre.connect(shaper).connect(lp).connect(out);
+    if (!this.dragonVerb) { this.dragonVerb = this.makeReverb(); this.dragonVerb.connect(this.master); }
+    const wet = ctx.createGain(); wet.gain.value = 0.5;
+    out.connect(this.master);
+    out.connect(wet).connect(this.dragonVerb);
+    for (const [f, det] of [[62, 0], [64.5, 9], [124, -6]]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = det;
+      o.frequency.setValueAtTime(f * 0.8, t);
+      o.frequency.exponentialRampToValueAtTime(f * 1.45, t + len * 0.35);
+      o.frequency.exponentialRampToValueAtTime(f * 0.7, t + len);
+      // A slow tremble in the throat.
+      const vib = ctx.createOscillator(); vib.frequency.value = 7 + Math.random() * 3;
+      const vg = ctx.createGain(); vg.gain.value = f * 0.06;
+      vib.connect(vg).connect(o.frequency);
+      const g = ctx.createGain(); g.gain.value = f > 100 ? 0.35 : 0.6;
+      const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 420; f1.Q.value = 1.4;
+      const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 950; f2.Q.value = 2;
+      o.connect(g); g.connect(f1).connect(pre); g.connect(f2).connect(pre); g.connect(pre);
+      o.start(t); o.stop(t + len + 0.1); vib.start(t); vib.stop(t + len + 0.1);
+    }
+    const n = this.noiseSource();
+    const nb = ctx.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 300; nb.Q.value = 0.8;
+    const ng = ctx.createGain(); ng.gain.value = 0.9;
+    n.connect(nb).connect(ng).connect(pre);
+    n.start(t); n.stop(t + len + 0.1);
+  }
+
+  /** Frost breath: a long icy hiss with the tinkle of crystals forming. */
+  frostBreath(dist = 30) {
+    if (!this.ctx || !this.enabled) return;
+    const level = this.dragonLevel(dist, 300);
+    if (level < 0.01) return;
+    const ctx = this.ctx, t = ctx.currentTime, len = 3.1;
+    const n = this.noiseSource();
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.6;
+    bp.frequency.setValueAtTime(2500, t);
+    bp.frequency.linearRampToValueAtTime(5200, t + len);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5 * level, t + 0.25);
+    g.gain.setValueAtTime(0.5 * level, t + len - 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    n.connect(hp).connect(bp).connect(g).connect(this.master);
+    n.start(t); n.stop(t + len + 0.1);
+    // A low rush of air under it.
+    const r = this.noiseSource();
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, t);
+    rg.gain.exponentialRampToValueAtTime(0.4 * level, t + 0.3);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    r.connect(lp).connect(rg).connect(this.master);
+    r.start(t); r.stop(t + len + 0.1);
+    for (let i = 0; i < 26; i++) {
+      const at = t + 0.3 + Math.random() * (len - 0.4);
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.value = 3000 + Math.random() * 4000;
+      const og = ctx.createGain();
+      og.gain.setValueAtTime(0.0001, at);
+      og.gain.exponentialRampToValueAtTime(0.05 * level, at + 0.004);
+      og.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+      o.connect(og).connect(this.master);
+      o.start(at); o.stop(at + 0.15);
+    }
+  }
+
+  /** One beat of a dragon's wings: a deep whoomph of air. */
+  dragonWing(dist = 50, strength = 1) {
+    if (!this.ctx || !this.enabled) return;
+    const level = this.dragonLevel(dist, 320) * strength;
+    if (level < 0.01) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = this.noiseSource();
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.exponentialRampToValueAtTime(90, t + 0.5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(1.4 * level, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+    src.connect(lp).connect(g).connect(this.master);
+    src.start(t); src.stop(t + 0.7);
+  }
+
+  /** Something very heavy setting down in the snow. */
+  thud(dist = 30) {
+    if (!this.ctx || !this.enabled) return;
+    const level = this.dragonLevel(dist, 260);
+    if (level < 0.01) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.exponentialRampToValueAtTime(32, t + 0.5);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9 * level, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.connect(g).connect(this.master);
+    o.start(t); o.stop(t + 0.8);
+    this.flap(0.9 * level);
+  }
+
   startMusic() {
     const ctx = this.ctx;
     const bus = ctx.createGain(); bus.gain.value = 0.05;
