@@ -77,6 +77,12 @@ const LINES = {
     'Patience is the whole of it. That, and a warm stool.',
     'Something big down there. I can feel it nibbling.',
   ],
+  fountain: [
+    'The fountain keeps this pond open all winter. The fish like the moving water.',
+    'Mind the line. It is out past the statues.',
+    'Old Torvald there in the middle has been holding that fish up for forty years. Never caught one that size myself.',
+    'A trout! No, a leaf. Again.',
+  ],
   kid: ['Bet you cannot catch me!', 'We are building a snow fort by the pond!', "Mother says I can stay out till the lanterns are lit."],
 };
 
@@ -275,14 +281,14 @@ export class Life {
 
     this.crowds = {
       human: new Crowd(scene, humanParts(), 380, { smooth: true }),
-      deer: new Crowd(scene, quadrupedParts({ antlers: 'deer' }), 60),
-      elk: new Crowd(scene, quadrupedParts({ bodyL: 1.5, bodyH: 0.7, bodyW: 0.5, legH: 1.0, neckL: 0.65, neckW: 0.28, headL: 0.52, headH: 0.26, headW: 0.24, antlers: 'elk' }), 24),
-      dog: new Crowd(scene, quadrupedParts({ bodyL: 0.7, bodyH: 0.3, bodyW: 0.26, legH: 0.36, legW: 0.08, neckL: 0.25, neckW: 0.15, headL: 0.3, headH: 0.17, headW: 0.16, tailL: 0.35 }), 40),
-      horse: new Crowd(scene, quadrupedParts({ bodyL: 1.7, bodyH: 0.7, bodyW: 0.55, legH: 1.0, legW: 0.14, neckL: 0.85, neckW: 0.3, headL: 0.62, headH: 0.28, headW: 0.24, tailL: 0.7, mane: true }), 160),
-      goat: new Crowd(scene, quadrupedParts({ bodyL: 0.8, bodyH: 0.4, bodyW: 0.3, legH: 0.45, legW: 0.08, neckL: 0.3, neckW: 0.14, headL: 0.28, headH: 0.16, headW: 0.14, tailL: 0.1, antlers: 'horns' }), 50),
-      fox: new Crowd(scene, quadrupedParts({ bodyL: 0.6, bodyH: 0.22, bodyW: 0.2, legH: 0.26, legW: 0.06, neckL: 0.18, neckW: 0.12, headL: 0.25, headH: 0.13, headW: 0.13, tailL: 0.45 }), 12),
-      rabbit: new Crowd(scene, rabbitParts(), 50, { shadows: false }),
-      chicken: new Crowd(scene, chickenParts(), 220, { shadows: false }),
+      deer: new Crowd(scene, quadrupedParts({ antlers: 'deer' }), 60, { smooth: true }),
+      elk: new Crowd(scene, quadrupedParts({ bodyL: 1.5, bodyH: 0.7, bodyW: 0.5, legH: 1.0, neckL: 0.65, neckW: 0.28, headL: 0.52, headH: 0.26, headW: 0.24, antlers: 'elk' }), 24, { smooth: true }),
+      dog: new Crowd(scene, quadrupedParts({ bodyL: 0.7, bodyH: 0.3, bodyW: 0.26, legH: 0.36, legW: 0.08, neckL: 0.25, neckW: 0.15, headL: 0.3, headH: 0.17, headW: 0.16, tailL: 0.35 }), 40, { smooth: true }),
+      horse: new Crowd(scene, quadrupedParts({ bodyL: 1.7, bodyH: 0.7, bodyW: 0.55, legH: 1.0, legW: 0.14, neckL: 0.85, neckW: 0.3, headL: 0.62, headH: 0.28, headW: 0.24, tailL: 0.75, mane: true }), 160, { smooth: true }),
+      goat: new Crowd(scene, quadrupedParts({ bodyL: 0.8, bodyH: 0.4, bodyW: 0.3, legH: 0.45, legW: 0.08, neckL: 0.3, neckW: 0.14, headL: 0.28, headH: 0.16, headW: 0.14, tailL: 0.1, antlers: 'horns' }), 50, { smooth: true }),
+      fox: new Crowd(scene, quadrupedParts({ bodyL: 0.6, bodyH: 0.22, bodyW: 0.2, legH: 0.26, legW: 0.06, neckL: 0.18, neckW: 0.12, headL: 0.25, headH: 0.13, headW: 0.13, tailL: 0.45, tuft: true }), 12, { smooth: true }),
+      rabbit: new Crowd(scene, rabbitParts(), 50, { shadows: false, smooth: true }),
+      chicken: new Crowd(scene, chickenParts(), 220, { shadows: false, smooth: true }),
     };
     this.agents = Object.fromEntries(Object.keys(this.crowds).map((k) => [k, []]));
     this.populate();
@@ -492,8 +498,9 @@ export class Life {
       this.dress(a, r, 'fisher');
       a.yaw = Math.atan2(s.hole[0] - s.p[0], -(s.hole[1] - s.p[1]));
       a.state = 'sit';
-      a.street = s.kind === 'pool' ? 'the frozen pool' : s.kind === 'river' ? (s.jetty ? 'the jetty' : 'the river bank') : 'the pond';
-      if (s.kind === 'river') { a.hidden.add('rod'); a.hidden.delete('longrod'); }
+      a.street = s.kind === 'pool' ? 'the frozen pool' : s.kind === 'river' ? (s.jetty ? 'the jetty' : 'the river bank') : s.kind === 'fountain' ? 'the fountain' : 'the pond';
+      if (s.kind === 'river' || s.kind === 'fountain') { a.hidden.add('rod'); a.hidden.delete('longrod'); }
+      if (s.kind === 'fountain') a.role = 'fountain';
     }
 
     // Walkers on the River Walk, some with a dog, strolling its length and back.
@@ -1221,6 +1228,7 @@ export class Life {
   roleLabel(a) {
     if (a.behavior === 'boater') return a.role === 'fisher' ? 'River fisher' : a.role === 'boatman' ? 'Boatman' : 'Passenger';
     if (a.spot?.kind === 'river') return 'River fisher';
+    if (a.spot?.kind === 'fountain') return 'Fisher at the fountain';
     if (a.behavior === 'hiker') return 'Walker on the River Walk';
     return { shoveller: 'Neighbour', sweeper: 'Shopkeeper', woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter' }[a.role] || 'Villager';
   }

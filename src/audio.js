@@ -2,10 +2,16 @@
 // footsteps in snow, crackling fires, and a quiet modal drone with a slow
 // melody. No audio files to download or license.
 
+const SOUND_STORE = 'riverwood.sound';
+
 export class Soundscape {
   constructor() {
     this.ctx = null;
-    this.enabled = true;
+    // Muting is remembered between visits.
+    let saved = null;
+    try { saved = localStorage.getItem(SOUND_STORE); } catch { /* private mode */ }
+    this.enabled = saved !== 'off';
+    this.onChange = null;
     this.fireLevel = 0;
   }
 
@@ -13,7 +19,7 @@ export class Soundscape {
     if (this.ctx) return;
     const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
     this.master = ctx.createGain();
-    this.master.gain.value = 0.8;
+    this.master.gain.value = this.enabled ? 0.8 : 0;
     this.master.connect(ctx.destination);
 
     // Shared noise buffer (2 s of pink-ish noise)
@@ -442,9 +448,16 @@ export class Soundscape {
     return conv;
   }
 
-  toggle() {
-    this.enabled = !this.enabled;
+  /** Mute or unmute everything (fades over a tenth of a second). Works before start() too. */
+  setEnabled(on) {
+    this.enabled = !!on;
     if (this.ctx) this.master.gain.setTargetAtTime(this.enabled ? 0.8 : 0, this.ctx.currentTime, 0.1);
+    try { localStorage.setItem(SOUND_STORE, this.enabled ? 'on' : 'off'); } catch { /* private mode */ }
+    this.onChange?.(this.enabled);
     return this.enabled;
+  }
+
+  toggle() {
+    return this.setEnabled(!this.enabled);
   }
 }

@@ -9,6 +9,7 @@ import { makeMaterials } from './world/textures.js';
 import { Village } from './world/houses.js';
 import { buildVegetation } from './world/vegetation.js';
 import { buildCommons } from './world/commons.js';
+import { buildPlaza } from './world/plaza.js';
 import { Collision } from './world/collision.js';
 import { Effects } from './world/effects.js';
 import { Life } from './life/life.js';
@@ -16,7 +17,7 @@ import { Player } from './player.js';
 import { RavenLens, findLandingSpot } from './raven.js';
 import { HUD } from './ui/hud.js';
 import { Dragon } from './dragon.js';
-import { Controls } from './controls.js';
+import { Controls, keyOf } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
 import { chooseHoles, buildIceFishing } from './world/icefishing.js';
 import { Doors } from './world/doors.js';
@@ -105,6 +106,9 @@ async function init() {
   await step(0.6, 'Setting up the market…');
   const commons = buildCommons(world, ground, village, materials);
   scene.add(commons.group);
+  // The fountain plaza in the roundabout, where a walk begins.
+  const plaza = buildPlaza(world, ground, village, materials);
+  if (plaza) { scene.add(plaza.group); commons.spots.push(...plaza.spots); }
 
   // Waystones go in before the trees so no pine grows through one.
   const waystones = chooseWaystones(world, 8);
@@ -125,7 +129,7 @@ async function init() {
 
   await step(0.78, 'Letting the snow settle…');
   scene.add(buildTerrain(world, ground.texture(), materials.snow.normalMap));
-  scene.add(buildCobbles(world, village.homes));
+  scene.add(buildCobbles(world, village.homes, plaza ? plaza.walks : []));
   const atmosphere = new Atmosphere(scene, renderer);
   let weather = null;
   weatherPromise.then((w) => {
@@ -154,6 +158,23 @@ async function init() {
   const hud = new HUD(world, waystones);
   hud.touch = TOUCH;
   const sound = new Soundscape();
+  // Mute: V anywhere (title, pause, map, indoors, aloft), or the speaker button.
+  const soundButton = document.getElementById('sound');
+  const showSound = (on) => {
+    soundButton.classList.toggle('off', !on);
+    soundButton.setAttribute('aria-pressed', String(!on));
+    soundButton.title = on ? 'Mute (V)' : 'Unmute (V)';
+  };
+  sound.onChange = showSound;
+  showSound(sound.enabled);
+  const toggleSound = () => { const on = sound.toggle(); if (!document.getElementById('hud').hidden) hud.flash(on ? 'Sound on' : 'Sound muted', 1.5); };
+  soundButton.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return; // Shift+V is part of a shout, not a mute
+    if (keyOf(e) !== 'KeyV' || e.target?.closest?.('input, textarea, [contenteditable]')) return;
+    e.preventDefault();
+    toggleSound();
+  });
   player.onStep = (run) => sound.step(run);
   // Walking into people, animals and carts: they push back, and people speak up.
   player.movers = (p, r) => carriages.pushOut(p, r) || life.pushOut(p, r);
@@ -253,7 +274,7 @@ async function init() {
     return best;
   };
 
-  // Start at the roundabout on Athletic Club Boulevard, looking across the green in its middle.
+  // Start on the walk round the fountain plaza in the Athletic Club Boulevard roundabout.
   const start = startPose(world, collision);
   player.placeAt(start.x, start.y, start.facing);
   // Point the camera there now, so the title screen shows the village from the
@@ -439,7 +460,6 @@ async function init() {
         atmosphere.hour = (atmosphere.hour + 1) % 24;
         hud.flash('You wait for an hour to pass.', 2);
       },
-      KeyV() { hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5); },
       KeyR: toggleRaven,
     },
     words: { DRAGON: summonDragon },
@@ -502,6 +522,7 @@ async function init() {
       }
     }
     river.update(dt);
+    plaza?.update(dt);
     {
       const f = player.forward;
       dragon.update(dt, {
@@ -551,7 +572,7 @@ async function init() {
       if (inside) fd = interiors.fireDistance(camera.position);
       else for (const f of village.fires) fd = Math.min(fd, Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
       sound.setFireDistance(fd);
-      if (frame % 5 === 0) sound.setRiverDistance(inside ? Infinity : riverDistance(player.pos.x, -player.pos.z));
+      if (frame % 5 === 0) sound.setRiverDistance(inside ? Infinity : Math.min(riverDistance(player.pos.x, -player.pos.z), plaza ? 6 + plaza.distance(player.pos.x, -player.pos.z) * 2.5 : Infinity));
       if (hud.mapOpen && frame % 10 === 0) hud.drawMap(player);
     }
     // Re-cull every 15 frames, or straight away after a jump (fast travel, doors).
@@ -570,7 +591,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { dragon, lens, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {
