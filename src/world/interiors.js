@@ -184,7 +184,12 @@ export class Interiors {
     if (!this.room) return;
     this.door = null;
     this.scene.remove(this.room.group);
-    this.room.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material?.map?.isCanvasTexture) { o.material.map.dispose(); o.material.dispose(); } });
+    // Only the shop signs own their paint. Everything else shares its textures with the
+    // village outside, whose canvases are gone (see memory.js), so they can't be sent again.
+    this.room.group.traverse((o) => {
+      o.geometry?.dispose();
+      if (o.userData.ownPaint) { o.material.map.dispose(); o.material.dispose(); }
+    });
     this.room = null;
     this.agents = [];
     this.crowd.draw([]);
@@ -768,6 +773,7 @@ function sign(name, x, y, z) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
   mesh.position.set(x, y, z);
+  mesh.userData.ownPaint = true; // painted for this room alone, so leave() may free it
   return mesh;
 }
 

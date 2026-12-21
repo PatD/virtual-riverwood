@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { MeshKit, mat4 } from '../src/world/meshkit.js';
 import { freeAfterUpload } from '../src/world/memory.js';
+import { Interiors } from '../src/world/interiors.js';
 
 describe('mesh kit storage', () => {
   it('keeps every vertex and triangle as its arrays grow', () => {
@@ -43,5 +44,25 @@ describe('freeing uploaded data', () => {
   it('leaves instanced meshes alone, since their matrices change', () => {
     const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
     expect(freeAfterUpload(new THREE.Group().add(inst))).toEqual({ geometries: 0, textures: 0 });
+  });
+});
+
+describe('leaving a building', () => {
+  it("frees the room and its signs, but not the textures the village shares", () => {
+    const mesh = (own) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture({ width: 4, height: 4 }) }));
+      if (own) m.userData.ownPaint = true;
+      return m;
+    };
+    const roofSnow = mesh(false), shopSign = mesh(true), freed = [];
+    for (const [name, m] of Object.entries({ roofSnow, shopSign })) {
+      m.geometry.addEventListener('dispose', () => freed.push(`${name} shape`));
+      m.material.map.addEventListener('dispose', () => freed.push(`${name} texture`));
+    }
+    const group = new THREE.Group().add(roofSnow, shopSign);
+    const room = { room: { group }, scene: new THREE.Scene().add(group), crowd: { draw() {} } };
+    Interiors.prototype.leave.call(room);
+    expect(freed.sort()).toEqual(['roofSnow shape', 'shopSign shape', 'shopSign texture']);
+    expect(room.room).toBe(null);
   });
 });
