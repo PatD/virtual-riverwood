@@ -24,6 +24,7 @@
       <div id="corner">
         <canvas id="minimap" aria-label="Minimap"></canvas>
         <div id="clock"><span id="clock-time"></span><span id="clock-weather"></span></div>
+        <div id="altitude" hidden></div>
       </div>
     </div>
 
@@ -36,6 +37,7 @@
       <div class="stick"><div class="knob"></div></div>
       <div class="buttons">
         <button type="button" data-act="use" hidden>Use</button>
+        <button type="button" data-act="raven">Fly</button>
         <button type="button" data-act="jump">Jump</button>
         <button type="button" data-act="map">Map</button>
       </div>
@@ -56,11 +58,13 @@
           <div><dt>Right thumb</dt><dd>Look around</dd></div>
           <div><dt>Use</dt><dd>Greet, enter, travel</dd></div>
           <div><dt>Map</dt><dd>Map and travel</dd></div>
+          <div><dt>Fly</dt><dd>Fly as a raven, look to climb</dd></div>
         </dl>
         <dl class="controls desk-only">
           <div><dt>W A S D</dt><dd>Walk</dd></div>
           <div><dt>Shift</dt><dd>Run</dd></div>
           <div><dt>Space</dt><dd>Jump</dd></div>
+          <div><dt>R</dt><dd>Fly as a raven / land</dd></div>
           <div><dt>Mouse</dt><dd>Look around</dd></div>
           <div><dt>E</dt><dd>Greet, enter a door</dd></div>
           <div><dt>M</dt><dd>Map and travel</dd></div>

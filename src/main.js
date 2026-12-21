@@ -13,6 +13,7 @@ import { Collision } from './world/collision.js';
 import { Effects } from './world/effects.js';
 import { Life } from './life/life.js';
 import { Player } from './player.js';
+import { RavenLens, findLandingSpot } from './raven.js';
 import { HUD } from './ui/hud.js';
 import { Controls } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
@@ -54,12 +55,16 @@ renderer.shadowMap.enabled = !TOUCH;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(TOUCH ? 75 : 70, window.innerWidth / window.innerHeight, 0.1, 2000);
+const BASE_FOV = TOUCH ? 75 : 70;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.1, 2000);
+// The raven's eye: a wider view bent by a light fish-eye lens while flying.
+const lens = new RavenLens(renderer);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  lens.setSize();
 });
 
 // Offline support: the service worker caches the whole site after the first visit.
@@ -150,6 +155,36 @@ async function init() {
     else if (thing.driver?.name) hud.say(thing.driver.name, ['Whoa there! Mind the wheels.', 'Out of the road, if you please!', 'Easy, easy. You will spook the horses.'][Math.floor(Math.random() * 3)]);
     else bumpCool = 1.5;
   };
+  // ---- raven form ----
+  player.onFlap = (k) => sound.flap(k);
+  let ceilingToast = 0;
+  player.onCeiling = () => {
+    if (ceilingToast <= 0) { hud.flash('The air grows too thin to climb any higher.', 3); ceilingToast = 10; }
+  };
+  player.onLanded = () => sound.caw();
+  /** R on a keyboard, or the Fly button: take raven form, or glide down to land. */
+  function toggleRaven() {
+    if (busy || inside || player.landing) return;
+    if (player.flying) {
+      const spot = findLandingSpot(player.pos.x, player.pos.z, {
+        blocked: (x, z, r) => collision.blocked(x, z, r),
+        roofAt: (x, z) => collision.roofAt(x, z, 1.2),
+        inside: (x, z) => world.boundaryDistance(x, -z).d > 7,
+        groundAt: (x, z) => world.groundAt(x, z),
+        occupied: (x, z) => { const p = { x, z }; return !!(carriages.pushOut(p, 1) || life.pushOut(p, 1)); },
+      });
+      if (!spot) { hud.flash('There is nowhere clear to land here.', 2); return; }
+      player.landAt(spot.x, spot.z);
+      sound.flap(0.8);
+      return;
+    }
+    if (talk) endTalk();
+    if (player.takeOff()) {
+      sound.caw();
+      hud.flash(TOUCH ? 'You take the form of a raven. Look up to climb; tap Land to come down.' : 'You take the form of a raven. Look where you want to go; R to land.', 4);
+    }
+  }
+
   let wallToast = 0;
   player.onWall = () => {
     if (wallToast <= 0) { hud.flash('The mist is too thick to go any further.'); wallToast = 8; }
@@ -283,7 +318,7 @@ async function init() {
 
   /** E on a keyboard, or the Use button on a touch screen. */
   function interact() {
-    if (busy) return;
+    if (busy || player.flying) return;
     if (talk) { chooseTopic(TOPICS.length - 1); return; }
     if (inside) {
       if (interiors.nearDoor(player.pos, player.forward)) { goOutside(); return; }
@@ -307,7 +342,7 @@ async function init() {
 
   /** What E would do right now, shown as the prompt (and the touch Use button). */
   function updatePrompt() {
-    if (talk) return hud.setPrompt(null);
+    if (talk || player.flying) return hud.setPrompt(null);
     if (inside) {
       if (interiors.nearDoor(player.pos, player.forward)) return hud.setPrompt(inside.info.title, 'Door', 'Leave');
       const a = interiors.talkTarget(camera.position, player.forward);
@@ -343,6 +378,7 @@ async function init() {
         hud.flash('You wait for an hour to pass.', 2);
       },
       KeyV() { hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5); },
+      KeyR: toggleRaven,
     },
   });
 
@@ -350,6 +386,7 @@ async function init() {
     onUse: interact,
     onJump: () => player.jump(),
     onMap: () => controls.toggleMap(),
+    onRaven: toggleRaven,
   }) : null;
   if (touch) hud.onAction = (label) => touch.setAction(label);
 
@@ -375,6 +412,9 @@ async function init() {
   const timer = new THREE.Timer();
   let frame = 0;
   let clock = 0;
+  let lensAmt = 0; // 0 on foot, 1 as a raven
+  let cullR = CULL;
+  const shadowFocus = new THREE.Vector3();
   const loop = () => {
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.05);
@@ -384,12 +424,27 @@ async function init() {
       atmosphere.hour = (atmosphere.hour + dt / 120) % 24; // one hour every two minutes
       if (!window.riverwood?.freeCam && !hud.mapOpen) player.update(dt);
       wallToast -= dt;
+      ceilingToast -= dt;
       bumpCool -= dt;
       if (talk) {
         const d = talk.a.pos.distanceTo(camera.position);
         if (d > 5.5 || (talk.indoors !== !!inside)) endTalk();
       }
     }
+    // Raven form: wider fish-eye view, a longer sight line and thinner fog up
+    // high, the mist wall rising to hide the world's edge, rushing air.
+    const flying = player.flying && !inside;
+    lensAmt += ((flying ? 1 : 0) - lensAmt) * (1 - Math.exp(-dt * 3));
+    if (!flying && lensAmt < 0.002) lensAmt = 0;
+    const alt = flying ? player.altitude : 0;
+    const fov = BASE_FOV + 26 * lensAmt;
+    const far = 2000 + 2600 * Math.min(1, alt / 400);
+    if (Math.abs(camera.fov - fov) > 0.01 || camera.far !== far) { camera.fov = fov; camera.far = far; camera.updateProjectionMatrix(); }
+    atmosphere.fogScale = 1 / (1 + alt / 40);
+    atmosphere.shadowFocus = flying ? shadowFocus.set(camera.position.x, camera.position.y - alt, camera.position.z) : null;
+    touch?.setFlying(player.flying);
+    cullR = CULL + Math.min(alt * 2, TOUCH ? 700 : 2200);
+    if (started) sound.setFlight(flying ? Math.min(1, Math.hypot(player.vel.x, player.vy, player.vel.z) / 50) * 0.8 + 0.2 : 0);
     if (inside) {
       interiors.update(dt, clock, camera.position, atmosphere.hour);
       // The village carries on outside, measured from the door you came in by.
@@ -401,7 +456,7 @@ async function init() {
       const near = Math.max(0, 1 - player.wallDist / 45);
       atmosphere.extraFog = near * near * 0.035;
       atmosphere.update(dt, camera.position);
-      fogwall.update(dt, scene.fog.color);
+      fogwall.update(dt, scene.fog.color, flying ? (alt + 60) * 1.8 : 0);
       effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
       carriages.update(dt, camera.position);
       life.hour = atmosphere.hour;
@@ -422,16 +477,17 @@ async function init() {
       lastCull.copy(camera.position);
       for (const o of cullables) {
         const c = o.userData.center;
-        o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < CULL;
+        o.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < cullR;
       }
     }
-    renderer.render(inside ? interiors.scene : scene, camera);
+    if (lensAmt > 0 && !inside) lens.render(scene, camera, lensAmt);
+    else renderer.render(inside ? interiors.scene : scene, camera);
     requestAnimationFrame(loop);
   };
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { world, village, collision, life, carriages, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { lens, world, village, collision, life, carriages, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {
