@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs",
+    "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs && node scripts/bake-buildings.mjs",
+    "bake-buildings": "node scripts/bake-buildings.mjs",
     "test": "vitest run",
     "bake-trees": "node scripts/bake-trees.mjs"
   },

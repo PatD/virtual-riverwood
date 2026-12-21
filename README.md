@@ -105,6 +105,16 @@ Every tree stands where a real one does. Two sources go into `trees.bin`:
 
 Trunks are kept off the streets and out of the houses, and the band right at the fog wall stays clear. There are about 19,000 trees, 12,000 of them inside the neighbourhood, which is close to the old procedural forest's budget.
 
+### Building shapes and roofs
+
+Homes are built in their real shape and height (`scripts/bake-buildings.mjs`, `src/world/footprints.js`):
+
+- **Footprints:** each OpenStreetMap outline that isn't a plain rectangle (L-shapes, attached garages, bump-outs) is broken into rectangles, largest first. The main block gets the full house treatment. Each wing gets one storey of the same timber on the same floor level, under its own gable roof kept below the main ridge, so L-shapes read as cross-gables and garages sit under lower roofs. Doors and yard props stay out of the wings, and each wing has its own collision box.
+- **Height and storeys:** the USGS 3DEP lidar (Johnston County, 2014) classifies points that hit buildings. The 95th-percentile roof height above the ground gives the storeys: under 7.6 m is one storey, and anything taller is two.
+- **Roof form:** the roof points are fitted to a gable, a hip, a gable running across the short side, or a flat roof. Hip-roofed homes get hipped roofs with snow down the hips. Homes whose ridge runs across get turned to match. The plaza's flat commercial roofs are recorded but still built as steep Nordic gables, as is any home whose points fit flat (usually too few or too noisy points).
+
+Long single-storey homes often get dormers lighting the loft. Windows and doors sit back in deep frames. On slopes, the floor is set just above the ground at the door, and the back of the house is banked into the hill (up to 1.2 m) instead of perching on a tall stone plinth with a long flight of steps.
+
 ## How it's put together
 
 ```
