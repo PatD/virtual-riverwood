@@ -54,7 +54,8 @@ describe('baked building data', () => {
     }
   });
   it('has lidar heights and roof forms for most homes', () => {
-    const homes = B.filter((b) => (b.area || 0) > 60 && (b.area || 0) < 420);
+    // Homes added from newer sources went up after the 2014 lidar flight.
+    const homes = B.filter((b) => !b.added && (b.area || 0) > 60 && (b.area || 0) < 420);
     expect(homes.filter((b) => b.hgt).length / homes.length).toBeGreaterThan(0.6);
     for (const b of homes.filter((b) => b.hgt)) {
       expect(b.hgt).toBeGreaterThan(2);

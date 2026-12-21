@@ -260,13 +260,31 @@ const river = (() => {
   boundary.splice(i0 + 1, i1 - i0 - 1, ...edge);
 }
 
+// South: Favre Street and Thorpe Street (the newest part of Walton Farms) and
+// the pond below them lie outside the OSM outline. Take them in.
+const SW_EDGE = [[90, -1190], [-15, -1200], [-75, -1172], [-135, -1130], [-190, -1040], [-200, -965]];
+{
+  const i = boundary.findIndex((p) => Math.hypot(p[0] + 46.8, p[1] + 831.6) < 1);
+  if (i < 0) throw new Error('Riverwood outline changed in OSM; update SW_EDGE');
+  boundary.splice(i, 1, ...SW_EDGE);
+}
+
+// Streets OSM has drawn but not named yet. Way 1513425892 is two streets: Thorpe
+// Street runs west from Picabo Street to a short stub, Favre Street loops back.
+const THORPE_STUB = [-112, -1096];
+function nameStreets(way, pts) {
+  if (way.id !== 1513425892 || way.tags.name) return [{ n: way.tags.name, pts }];
+  const i = pts.reduce((m, p, k) => (p[1] < pts[m][1] ? k : m), 0); // the junction is the southernmost point
+  return [{ n: 'Thorpe Street', pts: [...pts.slice(0, i + 1), THORPE_STUB] }, { n: 'Favre Street', pts: pts.slice(i) }];
+}
+
 const KEEP_MARGIN = 140; // things this far outside the fog wall are still drawn (they fade into fog)
 const near = (p) => pointInPoly(p, boundary) || distToPoly(p, boundary) < KEEP_MARGIN;
 const centroid = (pts) => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
 
 const pick = (t, keys) => Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
 const out = {
-  attribution: 'Map data © OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles.',
+  attribution: 'Map data © OpenStreetMap contributors (ODbL). New homes: Overture Maps, Microsoft ML Buildings (ODbL). Elevation: AWS Terrain Tiles.',
   origin: ORIGIN,
   boundary,
   roads: [], buildings: [], water: [], waterways: [], areas: [], pois: [],
@@ -281,7 +299,7 @@ for (const w of ways.values()) {
   if (pts.length < 2) continue;
   if (t.highway) {
     if (!pts.some(near)) continue;
-    out.roads.push({ t: t.highway, n: t.name, pts, ...pick(t, ['lanes', 'service', 'oneway', 'bridge']) });
+    for (const s of nameStreets(w, pts)) out.roads.push({ t: t.highway, ...s, ...pick(t, ['lanes', 'service', 'oneway', 'bridge']) });
   } else if (t.building) {
     const c = centroid(pts);
     if (!near(c)) continue;
@@ -323,6 +341,24 @@ for (const r of rels) {
     continue;
   }
   if (t.natural === 'water' && t.water !== 'river') for (const ring of assembleRings(r, 'outer')) out.water.push({ n: t.name, w: t.water, pts: ring });
+}
+// Homes that are standing but not in OSM yet (scripts/fetch-new-homes.py). An
+// OSM building on the same spot wins, so these retire as the map catches up.
+{
+  const { homes } = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'new-homes.json'), 'utf8'));
+  const mapped = out.buildings.slice();
+  homes.forEach((h, i) => {
+    const pts = h.ring.map(([lat, lon]) => project(lat, lon));
+    const c = centroid(pts);
+    if (!near(c) || mapped.some((b) => Math.hypot(b.c[0] - c[0], b.c[1] - c[1]) < 6)) return;
+    out.buildings.push({
+      id: 910000000 + i, added: 1, ...obb(pts),
+      area: Math.round(Math.abs(polyArea(pts))),
+      inside: pointInPoly(c, boundary) ? 1 : 0,
+      building: h.building, 'building:levels': String(h.levels),
+      ...(h.num ? { 'addr:housenumber': h.num, 'addr:street': h.street } : {}),
+    });
+  });
 }
 // School buildings carry no name in OSM; their grounds do.
 for (const b of out.buildings) {
