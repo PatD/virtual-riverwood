@@ -31,6 +31,19 @@ export function footprint(b) {
   return [Math.max(b.w * k, 3), Math.max(b.d * k, 2.5)];
 }
 
+/**
+ * A school drawn as its real blocks: classroom wings, the hall and the links
+ * between them, each built as its own hall. Block 0 (the largest) has the door.
+ */
+export function schoolBlocks(b) {
+  return b.parts.map(([x, z, w, d, turn = 0], i) => {
+    const ca = Math.cos(b.a), sa = Math.sin(b.a);
+    const c = [b.c[0] + ca * x + sa * z, b.c[1] + sa * x - ca * z];
+    const long = w >= d, a = b.a - turn; // each block keeps its own wall direction
+    return { ...b, id: b.id * 32 + i, c, w: long ? w : d, d: long ? d : w, a: long ? a : a + Math.PI / 2, area: Math.round(w * d), parts: undefined, part: i, school: b };
+  });
+}
+
 export class Village {
   constructor(world, ground, materials, { joinery = true } = {}) {
     this.world = world;
@@ -83,8 +96,9 @@ export class Village {
     const bs = this.world.layout.buildings;
     // Reserve every footprint first, so yard props can check against all houses
     // with a single read of the mask.
-    for (const b of bs) { const [w, d] = footprint(b); this.ground.block(this.obbPts(b.c[0], b.c[1], w + 1, d + 1, b.a)); }
-    for (const b of bs) {
+    const blocks = bs.flatMap((b) => (b.parts?.length ? schoolBlocks(b) : [b]));
+    for (const b of blocks) { const [w, d] = footprint(b); this.ground.block(this.obbPts(b.c[0], b.c[1], w + 1, d + 1, b.a)); }
+    for (const b of blocks) {
       try { this.buildOne(b); } catch (e) { console.warn('building failed', b.id, e); }
     }
     for (const [, kit] of this.kits) this.group.add(kit.build(this.materials));
@@ -139,7 +153,7 @@ export class Village {
     const gDoor = Math.max(...facePts.map(([x, z]) => groundAtLocal(x, z)));
     const root = mat4(cx, gMin, -cy, a);
 
-    const lvData = kind === 'house' && b.lv ? Math.min(b.lv, 2) : 0; // storeys measured from lidar
+    const lvData = (kind === 'house' || b.building === 'school') && b.lv ? Math.min(b.lv, 2) : 0; // storeys measured from lidar
     let levels = parseInt(b['building:levels'], 10);
     if (!levels) levels = lvData || (kind === 'house' && area > 150 ? (rand() < 0.6 ? 2 : 1) : 1);
     levels = Math.min(levels, 3);
@@ -340,7 +354,7 @@ export class Village {
     }
 
     // ---- hall extras: colonnade + banners ----
-    if (kind === 'hall') this.hallExtras(kit, root, w, d, wallBase, wallTop, rand, shops ? doorSide : null);
+    if (kind === 'hall' && !b.part && area > 200) this.hallExtras(kit, root, w, d, wallBase, wallTop, rand, shops ? doorSide : null);
 
     // ---- yard life ----
     if (kind === 'house' && !shops) {
@@ -357,7 +371,7 @@ export class Village {
 
     // Lived-in ground: trampled snow around the house and a path to the street.
     this.ground.fill(this.obbPts(cx, cy, w + 3, d + 3, a), '#d3d0c8', { alpha: 0.6, blur: 3 });
-    if (road && kind !== 'shed') {
+    if (road && kind !== 'shed' && !b.part) {
       for (const [i, dr] of doors.entries()) {
         const doorLayout = this.toLayout(cx, cy, a, dr.out.x, dr.out.z);
         this.ground.stroke([doorLayout, [road[0], road[1]]], 1.6, '#bfb6a8', { alpha: 0.8, blur: 1 });
@@ -368,7 +382,7 @@ export class Village {
         this.homes.push({ door: doorLayout, building: b, kind, road: [road[0], road[1]], shops: dr.shops || null, doorIndex: i, room });
       }
     }
-    if (b.name) this.labels.push({ x: cx, y: cy, name: b.name });
+    if (b.name && !b.part && !b.lidarOnly) this.labels.push({ x: (b.school || b).c[0], y: (b.school || b).c[1], name: b.name });
   }
 
   toLayout(cx, cy, a, lx, lz) {

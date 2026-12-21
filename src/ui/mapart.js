@@ -44,7 +44,8 @@ export function drawLayers(g, world, X, Y, s, ink = INK) {
   for (const w of L.water) { line(w.pts, true); g.fillStyle = ink.water; g.fill(); }
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  for (const w of L.waterways) { line(w.pts); g.strokeStyle = ink.stream; g.lineWidth = Math.max(1, 3 * s); g.stroke(); }
+  if (world.river) { line(world.river.polygon(0, 2), true); g.fillStyle = ink.water; g.fill(); }
+  for (const w of L.waterways) { if (w.t === 'river' && world.river) continue; line(w.pts); g.strokeStyle = ink.stream; g.lineWidth = Math.max(1, 3 * s); g.stroke(); }
   for (const r of L.roads) {
     const foot = r.t === 'footway' || r.t === 'cycleway' || r.t === 'path';
     line(r.pts);
@@ -55,7 +56,11 @@ export function drawLayers(g, world, X, Y, s, ink = INK) {
   }
   g.setLineDash([]);
   g.fillStyle = ink.house;
-  for (const bd of L.buildings) {
+  const blocks = L.buildings.flatMap((bd) => (bd.parts?.length ? bd.parts.map(([x, z, w, d, turn = 0]) => {
+    const ca = Math.cos(bd.a), sa = Math.sin(bd.a);
+    return { c: [bd.c[0] + ca * x + sa * z, bd.c[1] + sa * x - ca * z], w, d, a: bd.a - turn };
+  }) : [bd]));
+  for (const bd of blocks) {
     g.save();
     g.translate(X(bd.c[0]), Y(bd.c[1]));
     g.rotate(-bd.a);

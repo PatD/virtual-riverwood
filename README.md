@@ -94,7 +94,17 @@ The site is a Progressive Web App. After the first online visit, a service worke
 - `public/data/height.bin`: a 4 m heightfield (uint16 centimetres)
 - `public/data/trees.bin`: every tree, 6 bytes each (position, height, how evergreen), from `scripts/bake-trees.mjs`
 
-The fog wall follows the OSM "Riverwood" neighbourhood outline, extended in the north-east to take in the Food Lion plaza on Pritchard Road and the Riverwood Ranch townhomes. That edge is `NE_EDGE` in the bake script.
+The fog wall follows the OSM "Riverwood" neighbourhood outline, extended in the north-east to take in the Food Lion plaza on Pritchard Road and the Riverwood Ranch townhomes (`NE_EDGE` in the bake script), and in the west out past the far bank of the Neuse River, so the river and the Clayton River Walk along its east bank are in play.
+
+### The Neuse River and the River Walk
+
+The bake chains the OSM centreline of the Neuse into one line and measures each bank from the mapped river-area outline, storing `river.pts` as `[x, y, width to east bank, width to west bank]`. In the game (`src/world/riverpath.js`, `src/world/river.js`) the channel is cut into the terrain, the water surface sits just under the lower bank and never runs uphill, and the water itself is a ribbon whose shader races foam, chop and swirls downstream, breaks white round rocks in the rapids and rims the banks with ice. The river is too fast to wade: you're held at the water's edge, though the two jetties are safe to walk out on. Its roar and the babble over the stones grow as you get near (`audio.js`). Fishers sit on the bank and at the ends of the jetties, rowboats run down with the current or pull upstream, one is anchored with two people fishing, and empty boats are tied up at the jetties (`src/life/boats.js`). Walkers, some with dogs, stroll the River Walk and back, past benches facing the water, waymarks and the footbridges over the side streams.
+
+### Schools
+
+Riverwood Elementary (108 Athletic Club Blvd) and Riverwood Middle (204 Athletic Club Blvd) stand where their OSM grounds are. The Middle School's building is mapped as a multipolygon with courtyards, which the bake now reads. Each school is split into its real blocks (classroom wings, the hall and the link corridors), each turned to its own wall direction (`blocksOf` in `footprints.js`), and built as a hall of its own, one or two storeys from the lidar. The bake checks the outlines against the USGS lidar's building points on the school grounds and adds what the map is missing, such as the elementary's mobile classrooms (`node scripts/bake-buildings.mjs --school-map` writes a picture of the check to `.cache/school-lidar.png`).
+
+A walk starts on the green in the middle of the Athletic Club Boulevard roundabout, the village commons, with a well, a fire ringed by benches and the village banner (`src/world/start.js`).
 
 ```bash
 NODE_USE_ENV_PROXY=1 npm run bake-data             # streets, terrain, then trees (cached in .cache/)

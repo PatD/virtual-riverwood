@@ -29,6 +29,7 @@ export class Soundscape {
 
     this.startWind();
     this.startFire();
+    this.startRiver();
     this.startMusic();
   }
 
@@ -66,6 +67,42 @@ export class Soundscape {
     src.connect(lp).connect(g).connect(this.master);
     src.start();
     this.fireGain = g;
+  }
+
+  /**
+   * The river: a deep rushing roar (low-passed noise) under a brighter babble
+   * of water over stones that swells and fades, both silent until you're near.
+   */
+  startRiver() {
+    const ctx = this.ctx;
+    const out = ctx.createGain(); out.gain.value = 0;
+    out.connect(this.master);
+    const roar = this.noiseSource();
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.4;
+    const rg = ctx.createGain(); rg.gain.value = 0.9;
+    roar.connect(lp).connect(rg).connect(out);
+    const babble = this.noiseSource();
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 1.3;
+    const bg = ctx.createGain(); bg.gain.value = 0.35;
+    // Uneven surges: two slow LFOs on the babble's level and pitch.
+    const l1 = ctx.createOscillator(); l1.frequency.value = 0.37;
+    const l1g = ctx.createGain(); l1g.gain.value = 0.18;
+    l1.connect(l1g).connect(bg.gain);
+    const l2 = ctx.createOscillator(); l2.frequency.value = 0.23;
+    const l2g = ctx.createGain(); l2g.gain.value = 500;
+    l2.connect(l2g).connect(bp.frequency);
+    babble.connect(bp).connect(bg).connect(out);
+    roar.start(); babble.start(); l1.start(); l2.start();
+    this.riverGain = out;
+    this.riverLevel = 0;
+  }
+
+  /** Called every frame with the distance (metres) from the player to the river's edge. */
+  setRiverDistance(d) {
+    if (!this.ctx || !this.riverGain) return;
+    const level = Math.max(0, 1 - Math.max(0, d) / 110) ** 1.6;
+    this.riverLevel = level;
+    this.riverGain.gain.setTargetAtTime(level * 0.55, this.ctx.currentTime, 0.4);
   }
 
   /** Called every frame with distance to the nearest fire (metres). */
