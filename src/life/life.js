@@ -3,6 +3,8 @@ import { Crowd, EQUIPMENT, humanParts, quadrupedParts, chickenParts, rabbitParts
 import { RoadGraph } from './roads.js';
 import { mulberry32 } from '../world/data.js';
 import { resolveCircle } from '../world/collision.js';
+import { hoursFor, isOpen } from '../world/hours.js';
+import { themeFor as themeOf } from '../world/businesses.js';
 
 // Villagers and animals: who they are, where they go and how they move.
 
@@ -134,6 +136,61 @@ function humanChop(pose, t) {
   pose.tool = [1.4, 0, 0];
 }
 
+function humanShovel(pose, t, seed) {
+  // Scoop, lift, toss to the side, back down: a 2.4 s cycle, bent over the blade.
+  const c = ((t + seed) % 2.4) / 2.4;
+  const lift = c < 0.45 ? 0 : c < 0.7 ? (c - 0.45) / 0.25 : 1 - (c - 0.7) / 0.3;
+  const toss = c > 0.6 && c < 0.8 ? Math.sin(((c - 0.6) / 0.2) * Math.PI) : 0;
+  pose.legL = [-0.25, 0, 0]; pose.legR = [0.3, 0, 0];
+  pose.shinL = [0.35, 0, 0]; pose.shinR = [0.2, 0, 0];
+  pose.torso = [0.55 - lift * 0.35, toss * 0.6, 0];
+  pose.armR = [-0.55 - lift * 0.5, 0, -0.15];
+  pose.foreR = [-0.5, 0, 0];
+  pose.armL = [-0.95 - lift * 0.4, 0, 0.25];
+  pose.foreL = [-0.6, 0, 0];
+  pose.head = [0.2, toss * -0.3, 0];
+  pose.shovel = [0.9 - lift * 0.4, 0, 0];
+}
+
+function humanSweep(pose, t, seed) {
+  const sw = Math.sin((t + seed) * 3.2);
+  for (const k of ['legL', 'legR', 'shinL', 'shinR']) pose[k] = [0, 0, 0];
+  pose.legL = [-0.1, 0, 0];
+  pose.torso = [0.3, sw * 0.25, 0];
+  pose.armR = [-0.35, 0, -0.1 + sw * 0.15];
+  pose.foreR = [-0.4, 0, 0];
+  pose.armL = [-0.8, 0, 0.3 + sw * 0.1];
+  pose.foreL = [-0.5, 0, 0];
+  pose.head = [0.35, sw * -0.2, 0];
+  pose.broom = [0.55, 0, sw * 0.2];
+}
+
+function humanWarm(pose, t, seed) {
+  // Standing at a fire with both hands held out to it, rubbing them now and then.
+  humanIdle(pose, t, seed);
+  const rub = (t * 0.2 + seed) % 1 < 0.3 ? Math.sin(t * 9) * 0.12 : 0;
+  pose.armL = [-1.05, 0, 0.12 + rub]; pose.armR = [-1.05, 0, -0.12 - rub];
+  pose.foreL = [-0.55, 0, 0]; pose.foreR = [-0.55, 0, 0];
+  pose.torso = [0.08, 0, 0];
+  pose.head = [0.18, Math.sin(t * 0.3 + seed) * 0.2, 0];
+}
+
+/** Arms wrapped round an armful of firewood, on top of a walk. */
+function holdBundle(pose) {
+  pose.armL = [-0.7, 0, 0.35]; pose.armR = [-0.7, 0, -0.35];
+  pose.foreL = [-1.35, 0, 0]; pose.foreR = [-1.35, 0, 0];
+  pose.torso = [-0.04, 0, 0];
+}
+
+function kidThrow(pose, t, seed) {
+  // Wind up and throw a snowball, then scoop up another.
+  humanIdle(pose, t, seed);
+  const c = ((t + seed) % 2) / 2;
+  if (c < 0.5) { pose.armR = [-2.6 * (c / 0.5), 0, -0.3]; pose.foreR = [-1.2, 0, 0]; pose.torso = [0, -0.4 * (c / 0.5), 0]; }
+  else if (c < 0.62) { pose.armR = [-2.6 + ((c - 0.5) / 0.12) * 2.4, 0, -0.2]; pose.foreR = [-0.2, 0, 0]; pose.torso = [0.15, 0.4, 0]; }
+  else { pose.torso = [0.7, 0, 0]; pose.armR = [-0.9, 0, -0.1]; pose.armL = [-0.9, 0, 0.1]; pose.legL = [-0.4, 0, 0]; pose.shinL = [0.6, 0, 0]; }
+}
+
 export function humanSit(pose, t, seed) {
   pose.legL = [-1.5, 0, 0.08]; pose.legR = [-1.5, 0, -0.08];
   pose.shinL = [1.45, 0, 0]; pose.shinR = [1.45, 0, 0];
@@ -200,10 +257,12 @@ export class Life {
     this.ground = ground;
     this.rand = mulberry32(2026);
     this.time = 0;
+    this.hour = 10; // set each frame from the sky clock
+    this.onNotice = null; // (agent, distance) when someone first looks your way
     this.graph = new RoadGraph(world.layout.roads);
 
     this.crowds = {
-      human: new Crowd(scene, humanParts(), 300, { smooth: true }),
+      human: new Crowd(scene, humanParts(), 380, { smooth: true }),
       deer: new Crowd(scene, quadrupedParts({ antlers: 'deer' }), 60),
       elk: new Crowd(scene, quadrupedParts({ bodyL: 1.5, bodyH: 0.7, bodyW: 0.5, legH: 1.0, neckL: 0.65, neckW: 0.28, headL: 0.52, headH: 0.26, headW: 0.24, antlers: 'elk' }), 24),
       dog: new Crowd(scene, quadrupedParts({ bodyL: 0.7, bodyH: 0.3, bodyW: 0.26, legH: 0.36, legW: 0.08, neckL: 0.25, neckW: 0.15, headL: 0.3, headH: 0.17, headW: 0.16, tailL: 0.35 }), 40),
@@ -234,7 +293,7 @@ export class Life {
     const tunic = pick(TUNIC, r), skin = pick(SKIN, r), hair = pick(HAIR, r), cloak = pick(CLOAK, r);
     const col = {
       pelvis: '#3a2a1e', torso: tunic, mantle: pick(FUR, r), cloak, head: skin, hair, hood: cloak, beard: hair,
-      armL: tunic, foreL: tunic, handL: skin, armR: tunic, foreR: tunic, handR: skin, tool: '#5a4a3a',
+      armL: tunic, foreL: tunic, handL: skin, armR: tunic, foreR: tunic, handR: skin, tool: '#5a4a3a', shovel: '#6e5a44', broom: '#8a7a52', bundle: '#7a6248', snowball: '#f2f5fa',
       legL: pick(TROUSERS, r), shinL: pick(BOOTS, r), skirt: female ? pick(TUNIC, r) : tunic,
     };
     col.legR = col.legL; col.shinR = col.shinL;
@@ -293,6 +352,11 @@ export class Life {
     const r = this.rand;
     const homes = this.village.homes.filter((h) => h.kind === 'house');
     this.homes = homes;
+    // Shop doors (a little out in front, so errand-runners stop on the step).
+    this.shopDoors = this.village.homes.filter((h) => h.shops).map((h) => {
+      const dx = h.door[0] - h.building.c[0], dy = h.door[1] - h.building.c[1], L = Math.hypot(dx, dy) || 1;
+      return { out: [h.door[0] + (dx / L) * 1.5, h.door[1] + (dy / L) * 1.5], road: h.road, theme: h.shops[0]?.theme || themeOf(h.shops[0]) };
+    });
     const spots = this.spots;
     const street = (x, y) => this.world.nearestStreet(x, y)?.n || 'the lane';
 
@@ -320,6 +384,32 @@ export class Life {
       a.yaw = Math.atan2(b[0] - x, -(b[1] - y));
       a.state = 'chop';
     }
+    // Neighbours clearing snow from their paths, mornings and afternoons
+    for (let i = 0; i < Math.min(45, homes.length * 0.05); i++) {
+      const home = homes[Math.floor(r() * homes.length)];
+      const dx = home.road[0] - home.door[0], dy = home.road[1] - home.door[1], L = Math.hypot(dx, dy);
+      if (L < 4) continue;
+      const t = 2.2 + r() * Math.min(5, L - 3);
+      const x = home.door[0] + (dx / L) * t + (-dy / L) * 0.7, y = home.door[1] + (dy / L) * t + (dx / L) * 0.7;
+      const a = this.newAgent('human', x, y, { behavior: 'shoveller', home, shift: r() });
+      this.dress(a, r, 'villager');
+      a.role = 'shoveller';
+      a.street = street(x, y);
+      a.yaw = Math.atan2(dx, -dy) + (r() - 0.5) * 1.2;
+      a.hidden.delete('shovel');
+    }
+    // Shopkeepers sweeping their steps when they open up and close
+    for (const h of this.village.homes) {
+      if (!h.shops || r() < 0.35) continue;
+      const dx = h.door[0] - h.building.c[0], dy = h.door[1] - h.building.c[1], L = Math.hypot(dx, dy) || 1;
+      const x = h.door[0] + (dx / L) * 0.8 + (-dy / L) * 1.2, y = h.door[1] + (dy / L) * 0.8 + (dx / L) * 1.2;
+      const a = this.newAgent('human', x, y, { behavior: 'sweeper', shop: h, theme: h.shops[0]?.theme || themeOf(h.shops[0]) });
+      this.dress(a, r, 'villager');
+      a.role = 'sweeper';
+      a.street = h.shops[0]?.name || street(x, y);
+      a.yaw = Math.atan2(dx, -dy) + Math.PI / 2;
+      a.hidden.delete('broom');
+    }
     // Spots: market vendors, fire sitters, gossipers, kids
     for (const s of spots) {
       if (s.type === 'market') {
@@ -340,6 +430,14 @@ export class Life {
           a.state = 'sit';
           a.street = 'the fire';
         }
+        // A couple more stand warming their hands, mostly in the evening.
+        for (const ang of [5.2, 0.9 + r()].slice(0, 1 + Math.floor(r() * 2))) {
+          const x = s.p[0] + Math.cos(ang) * 2.7, y = s.p[1] + Math.sin(ang) * 2.7;
+          const a = this.newAgent('human', x, y, { behavior: 'warmer', shift: r() });
+          this.dress(a, r, 'villager');
+          a.yaw = Math.atan2(s.p[0] - x, -(s.p[1] - y));
+          a.street = 'the fire';
+        }
       } else if (s.type === 'well' || s.type === 'commons') {
         // Two neighbours chatting
         for (const k of [0, 1]) {
@@ -353,7 +451,7 @@ export class Life {
       } else if (s.type === 'play' || (s.type === 'yard' && r() < 0.5)) {
         const n = 3 + Math.floor(r() * 3);
         for (let i = 0; i < n; i++) {
-          const a = this.newAgent('human', s.p[0], s.p[1], { behavior: 'kid', center: s.p, radius: 3 + r() * 4, angle: r() * 6.28, dir: r() < 0.5 ? 1 : -1 });
+          const a = this.newAgent('human', s.p[0], s.p[1], { behavior: 'kid', center: s.p, radius: 3 + r() * 4, angle: r() * 6.28, dir: r() < 0.5 ? 1 : -1, thrower: r() < 0.6 });
           this.dress(a, r, 'kid');
           a.state = 'run';
           a.street = 'the playground';
@@ -525,7 +623,25 @@ export class Life {
     const from = a.atHome === false && a.dest ? a.dest : a.home;
     let dest;
     const roll = r();
-    if (a.atHome === false) dest = { door: a.home.door, road: a.home.road, home: true };
+    const h = this.hour;
+    const evening = h >= 17 && h < 23, day = h >= 7.5 && h < 17;
+    const openShops = (this.shopDoors || []).filter((d) => isOpen(d.theme, h));
+    if (a.atHome === false) {
+      dest = { door: a.home.door, road: a.home.road, home: true };
+      // Some come home with an armful of firewood.
+      if (r() < 0.3) { a.carry = true; a.hidden.delete('bundle'); }
+    } else if (evening && roll < 0.5) {
+      // Evenings: to a fire, or to the tavern if it's open.
+      const tav = openShops.filter((d) => d.theme === 'tavern');
+      const fires = this.spots.filter((s) => s.type === 'fire');
+      if (tav.length && r() < 0.5) { const d = tav[Math.floor(r() * tav.length)]; dest = { door: d.out, road: d.road }; }
+      else if (fires.length) { const s = fires[Math.floor(r() * fires.length)]; dest = { door: s.p, road: s.p, spot: s }; }
+    } else if (day && roll < 0.35 && openShops.length) {
+      // Daytime errands at a shop that's open.
+      const d = openShops[Math.floor(r() * openShops.length)];
+      dest = { door: d.out, road: d.road };
+    }
+    if (dest || a.atHome === false) { /* chosen above */ }
     else if (roll < 0.45) {
       // Visit a neighbour within ~500 m
       let h = null;
@@ -605,6 +721,8 @@ export class Life {
     const night = darkness > 0.65;
 
     // ---- humans ----
+    // Walkers near the player, for steering round each other (only where it can be seen).
+    this.walkersNear = (this.visibleHumans || []).filter((o) => o.state === 'walk' && (o.pos.x - cam.x) ** 2 + (o.pos.z - cam.z) ** 2 < 60 * 60);
     const visHumans = [];
     const near = (this.near = []);
     this.cam = cam;
@@ -671,15 +789,20 @@ export class Life {
           a.yaw = turnToward(a.yaw, Math.atan2(dx, -dy), dt * 6);
           a.phase += dt * a.speedBase * 3.4;
           humanWalk(pose, a.phase, 1);
+          if (a.carry) holdBundle(pose);
           if (a.pathT >= a.pathLen) {
+            if (a.carry) { a.carry = false; a.hidden.add('bundle'); }
             if (a.dest?.home) { a.state = 'inside'; a.hidden.add('*'); a.timer = night ? 300 + this.rand() * 600 : 20 + this.rand() * 90; a.atHome = true; }
             else { a.state = 'linger'; a.timer = 15 + this.rand() * 50; a.atHome = false; a.chat = this.rand() < 0.5; }
           }
         } else if (a.state === 'linger') {
           a.timer -= dt;
           if (a.chat) humanTalk(pose, t, a.seed); else humanIdle(pose, t, a.seed);
+          // Turn to whoever else is standing about close by, so pairs face each other.
+          if (a.partner === undefined || (t + a.seed) % 5 < dt) a.partner = this.nearestLinger(a);
+          if (a.partner) { a.chat = true; a.yaw = turnToward(a.yaw, Math.atan2(a.partner.pos.x - a.pos.x, a.partner.pos.z - a.pos.z), dt * 2); }
           if (a.dest?.spot?.face !== undefined && a.dest.spot.type === 'market') a.yaw = turnToward(a.yaw, Math.atan2(-Math.cos(a.dest.spot.face), Math.sin(a.dest.spot.face)), dt);
-          if (a.timer <= 0) { a.atHome = false; this.planTrip(a); a.state = a.path ? 'walk' : 'linger'; a.timer = 20; }
+          if (a.timer <= 0) { a.atHome = false; a.partner = undefined; this.planTrip(a); a.state = a.path ? 'walk' : 'linger'; a.timer = 20; }
         }
         return;
       }
@@ -701,6 +824,37 @@ export class Life {
           if (a.role === 'archer' && (t + a.seed) % 10 < 4) archerDraw(pose, t + a.seed);
           if (a.timer <= 0) { a.at = [a.pos.x, -a.pos.z]; this.planPatrol(a); if (!a.path) a.timer = 10; }
         }
+        return;
+      }
+      case 'shoveller': {
+        // Out in the morning and mid-afternoon, a little staggered.
+        const h = (this.hour + a.shift * 1.5) % 24;
+        const out = (h > 7.5 && h < 10.5) || (h > 13.5 && h < 15.5);
+        if (!out) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        this.setGround(a);
+        humanShovel(pose, t, a.seed);
+        return;
+      }
+      case 'sweeper': {
+        // Sweeping the step at opening and closing time.
+        const [o, c] = hoursFor(a.theme);
+        const h = this.hour, close = c % 24;
+        const out = (h >= o - 0.5 && h < o + 0.6) || (h >= close - 0.6 && h < close + 0.3);
+        if (!out) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        this.setGround(a);
+        humanSweep(pose, t, a.seed);
+        return;
+      }
+      case 'warmer': {
+        // At the fire from late afternoon into the night; a few at midday.
+        const h = this.hour;
+        const out = (h > 16 || h < 0.5) || (a.shift < 0.3 && h > 11 && h < 14);
+        if (!out) { a.hidden.add('*'); return; }
+        a.hidden.delete('*');
+        this.setGround(a);
+        humanWarm(pose, t, a.seed);
         return;
       }
       case 'fisher': {
@@ -745,11 +899,17 @@ export class Life {
           a.phase += dt * 9;
           this.setGround(a, Math.abs(Math.sin(a.phase)) * 0.06);
           humanWalk(pose, a.phase, 1, true);
+        } else if (a.thrower) {
+          this.setGround(a);
+          kidThrow(pose, t, a.seed);
+          const c = ((t + a.seed) % 2) / 2;
+          if (c < 0.55) a.hidden.delete('snowball'); else a.hidden.add('snowball');
         } else {
           this.setGround(a);
           humanIdle(pose, t, a.seed);
           pose.armL = [-2.6, 0, 0.3 + Math.sin(t * 8) * 0.2]; // waving
         }
+        if (runFor < 9) a.hidden.add('snowball');
         return;
       }
       case 'driver':
@@ -889,6 +1049,17 @@ export class Life {
     }
   }
 
+  /** Someone else standing about within 3.5 m, to talk with. */
+  nearestLinger(a) {
+    let best = null, bd = 3.5;
+    for (const o of this.visibleHumans || []) {
+      if (o === a || (o.state !== 'linger' && o.behavior !== 'gossip')) continue;
+      const d = Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
   // -------------------------------------------------------------- reacting to the player
   /**
    * Walkers who see you ahead on their path drift to the far side of it and
@@ -901,6 +1072,13 @@ export class Life {
     const d = Math.hypot(rx, ry);
     let want = 0;
     if (along > -0.6 && along < 4 && Math.abs(side) < 1.5) want = (side >= 0 ? -1 : 1) * (1.6 - Math.abs(side) * 0.5);
+    // Other walkers coming the other way: both keep to their own right.
+    else for (const o of this.walkersNear || []) {
+      if (o === a) continue;
+      const ox = o.pos.x - a.pos.x, oy = -o.pos.z + a.pos.z;
+      const oa = ox * dx + oy * dy, os = -ox * dy + oy * dx;
+      if (oa > 0 && oa < 3.5 && Math.abs(os) < 1.1) { want = os >= 0 ? -0.9 : 0.9; break; }
+    }
     a.dodge = (a.dodge || 0) + (want - (a.dodge || 0)) * Math.min(1, dt * 2.2);
     const pace = d < 1.1 && along > 0 ? 0.25 : d < 2 && along > 0 ? 0.6 : 1;
     a.pace = (a.pace ?? 1) + (pace - (a.pace ?? 1)) * Math.min(1, dt * 4);
@@ -918,7 +1096,9 @@ export class Life {
     const want = Math.atan2(camX - a.pos.x, camZ - a.pos.z);
     const look = wrapAngle(want - a.yaw);
     const seen = d < (a.behavior === 'guard' ? 9 : 6) && Math.abs(look) < 2.1;
-    a.lookAmt = (a.lookAmt || 0) + ((seen ? 1 : 0) - (a.lookAmt || 0)) * Math.min(1, dt * 3);
+    const was = a.lookAmt || 0;
+    a.lookAmt = was + ((seen ? 1 : 0) - was) * Math.min(1, dt * 3);
+    if (was < 0.5 && a.lookAmt >= 0.5 && this.time - (a.nodAt ?? -99) > 60) { a.nodAt = this.time; this.onNotice?.(a, d); }
     if (a.lookAmt < 0.02) return;
     const standing = a.state !== 'walk' && ['walker', 'guard', 'vendor', 'gossip', 'woodcutter'].includes(a.behavior);
     if (standing && d < 2.6) a.yaw = turnToward(a.yaw, want, dt * 1.6);
@@ -979,7 +1159,7 @@ export class Life {
   }
 
   roleLabel(a) {
-    return { woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter' }[a.role] || 'Villager';
+    return { shoveller: 'Neighbour', sweeper: 'Shopkeeper', woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter' }[a.role] || 'Villager';
   }
 
   firesNear(x, z, r) {

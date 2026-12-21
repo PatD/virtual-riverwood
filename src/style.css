@@ -110,6 +110,25 @@ h1 {
 }
 #speech.show { opacity: 1; }
 #speech b { font-style: normal; font-family: 'Cinzel', serif; font-size: 15px; display: block; color: var(--ember); letter-spacing: 0.1em; }
+#dialog {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(620px, 92vw);
+  padding: 16px 22px 12px; background: rgba(18, 14, 10, 0.72); border: 1px solid rgba(224, 164, 88, 0.45);
+  text-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.25s;
+}
+#dialog.show { opacity: 1; pointer-events: auto; }
+#dialog b { font-family: 'Cinzel', serif; font-size: 16px; color: var(--ember); letter-spacing: 0.1em; }
+#dialog .role { margin-left: 10px; font-style: italic; font-size: 14px; color: var(--bone-dim); }
+#dialog p { margin: 8px 0 10px; font-size: 20px; font-style: italic; line-height: 1.4; }
+#dialog ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#dialog button {
+  all: unset; cursor: pointer; display: block; width: 100%; padding: 5px 8px; font-size: 17px; color: var(--bone);
+  border-left: 2px solid transparent;
+}
+#dialog button:hover, #dialog button:focus-visible { border-left-color: var(--ember); background: rgba(224, 164, 88, 0.1); }
+#dialog kbd {
+  font-family: 'Cinzel', serif; border: 1px solid var(--ember); color: var(--ember);
+  padding: 0 6px; margin-right: 10px; font-size: 13px; border-radius: 2px;
+}
 #toast {
   position: absolute; left: 50%; top: 30%; transform: translateX(-50%); font-size: 20px; font-style: italic;
   text-shadow: var(--shadow); opacity: 0; transition: opacity 0.8s; text-align: center;
