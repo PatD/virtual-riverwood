@@ -6,6 +6,7 @@ import { buildTerrain } from './world/terrain.js';
 import { Atmosphere } from './world/atmosphere.js';
 import { FogWall } from './world/fogwall.js';
 import { makeMaterials } from './world/textures.js';
+import { freeAfterUpload } from './world/memory.js';
 import { Village } from './world/houses.js';
 import { buildVegetation } from './world/vegetation.js';
 import { buildCommons } from './world/commons.js';
@@ -132,8 +133,9 @@ async function init() {
   scene.add(trees);
 
   await step(0.78, 'Letting the snow settle…');
-  scene.add(buildTerrain(world, ground.texture(), materials.snow.normalMap));
-  scene.add(buildCobbles(world, village.homes, plaza ? plaza.walks : []));
+  const terrain = buildTerrain(world, ground.texture(), materials.snow.normalMap);
+  const cobbles = buildCobbles(world, village.homes, plaza ? plaza.walks : []);
+  scene.add(terrain, cobbles);
   const atmosphere = new Atmosphere(scene, renderer);
   let weather = null;
   weatherPromise.then((w) => {
@@ -294,6 +296,11 @@ async function init() {
     }
     if (o.userData.center) cullables.push(o);
   });
+
+  // Once on the graphics card, the big static shapes and paintings needn't stay here too.
+  freeAfterUpload(village.group, streetSigns.group, terrain, cobbles);
+  // If the card ever resets (driver update, laptop waking), build it all afresh.
+  canvas.addEventListener('webglcontextrestored', () => window.location.reload());
 
   await step(1, 'Riverwood awaits.');
   enter.disabled = false;

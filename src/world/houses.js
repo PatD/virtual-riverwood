@@ -106,7 +106,9 @@ export class Village {
     for (const b of blocks) {
       try { this.buildOne(b); } catch (e) { console.warn('building failed', b.id, e); }
     }
-    for (const [, kit] of this.kits) this.group.add(kit.build(this.materials));
+    // Each kit is let go as soon as its meshes exist: together they hold every
+    // vertex of the village a second time.
+    for (const [key, kit] of this.kits) { this.group.add(kit.build(this.materials)); this.kits.delete(key); }
     // Signs sit in their own group so the chunk culler leaves them alone.
     const signs = new THREE.Group();
     signs.name = 'signs';
