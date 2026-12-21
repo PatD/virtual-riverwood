@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshKit, mat4 } from './meshkit.js';
 import { Collision } from './collision.js';
 import { mulberry32 } from './data.js';
+import { indoorMaterials } from './textures.js';
 import { THEMES } from './businesses.js';
 import { barrel, crate } from './props.js';
 import { Crowd, humanParts } from '../life/rig.js';
@@ -37,7 +38,7 @@ const KEEPER_LINES = {
 
 export class Interiors {
   constructor(materials, life) {
-    this.materials = materials;
+    this.materials = indoorMaterials(materials);
     this.life = life;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#120d0a');
