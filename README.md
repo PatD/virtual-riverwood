@@ -152,6 +152,8 @@ test/                Vitest unit tests (terrain, ice, routing, collision, weathe
 
 The look is an original Nordic-frontier style inspired by classic snowy fantasy villages: dark log walls on fieldstone footings, steep thatch and shingle roofs under heavy snow, crossed gable boards, smoking chimneys, fur-clad villagers, pines, mist and low winter sun. It doesn't use or recreate any game's assets, characters, names or locations.
 
+Every surface is painted in code at start-up (`src/world/textures.js`). Each texture also yields a height field, which becomes a normal map (rounded logs, raised fieldstones, shingle edges, straw) and a roughness map. A world-space shader then weathers the timber and stone so no two walls match: an offset second sample hides the texture repeat, patches of grime, moss and sun-bleaching vary the colour, dark streaks run down walls, and snow settles on anything facing up (sills, rails, beam tops, steps). Rooms indoors use the same materials without the snow. Icicles hang in ragged rows under the eaves, and the ground snow has its own fine relief.
+
 ## Credits
 
 - Streets, buildings and water: © OpenStreetMap contributors, ODbL

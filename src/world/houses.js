@@ -181,6 +181,7 @@ export class Village {
       kit.box('snow', roofLen - 0.1, 0.22, L * 0.9, M(slab, 0, slabT + 0.1, -s * L * 0.04), '#ffffff');
       // Icicle-ish snow lip at the eave
       kit.box('snow', roofLen - 0.2, 0.12, 0.2, M(slab, 0, slabT + 0.05, s * L * 0.43), '#f4f7fb');
+      if (kind !== 'shed') this.icicles(kit, root, roofLen, eaveY, s * (hd - 0.08), mulberry32(Math.floor(cx * 31 + cy * 17 + s * 7) >>> 0));
     }
     // Ridge log + snow cap
     kit.cylinder('wood', 0.2, 0.2, roofLen + 0.2, 6, M(root, -(roofLen + 0.2) / 2, ridgeY + slabT * 0.9, 0, 0, 0, -Math.PI / 2), '#5e4c3c');
@@ -300,6 +301,19 @@ export class Village {
   faceFrame(root, axis, sign, along, y, w, d) {
     if (axis === 'z') return M(root, along, y, (sign * d) / 2, sign > 0 ? 0 : Math.PI);
     return M(root, (sign * w) / 2, y, -along * sign, sign > 0 ? Math.PI / 2 : -Math.PI / 2);
+  }
+
+  /** A ragged row of icicles under an eave: clusters and gaps, long ones near the middle. Own RNG, so the house itself is unchanged. */
+  icicles(kit, root, len, y, z, rand) {
+    let x = -len / 2 + 0.3 + rand() * 0.5;
+    while (x < len / 2 - 0.3) {
+      if (rand() < 0.35) { x += 0.6 + rand() * 1.6; continue; } // a bare stretch
+      const mid = 1 - Math.abs(x) / (len / 2);
+      const h = 0.12 + rand() * rand() * (0.35 + mid * 0.7);
+      const r = 0.025 + h * 0.06;
+      kit.cylinder('ice', r, 0.004, h, 4, M(root, x, y - h + 0.04, z, rand() * 2), '#dfeefa', { caps: false });
+      x += 0.18 + rand() * 0.45;
+    }
   }
 
   addDoor(kit, root, w, d, wallBase, side, kind, rand, fixedAlong = null) {

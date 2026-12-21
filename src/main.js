@@ -108,7 +108,7 @@ async function init() {
   scene.add(trees);
 
   await step(0.78, 'Letting the snow settle…');
-  scene.add(buildTerrain(world, ground.texture()));
+  scene.add(buildTerrain(world, ground.texture(), materials.snow.normalMap));
   scene.add(buildCobbles(world, village.homes));
   const atmosphere = new Atmosphere(scene, renderer);
   let weather = null;

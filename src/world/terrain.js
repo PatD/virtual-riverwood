@@ -5,7 +5,7 @@ import { SURFACE_STEP as MESH_STEP } from './data.js';
 // a little shader work so snow sparkles and drifts read up close.
 
 
-export function buildTerrain(world, groundTexture) {
+export function buildTerrain(world, groundTexture, snowNormal = null) {
   const t = world.t;
   const cols = Math.floor((t.cols - 1) / MESH_STEP) + 1;
   const rows = Math.floor((t.rows - 1) / MESH_STEP) + 1;
@@ -40,6 +40,14 @@ export function buildTerrain(world, groundTexture) {
 
   groundTexture.flipY = true;
   const mat = new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.92, metalness: 0 });
+  if (snowNormal) {
+    // Fine wind-packed relief in the snow, tiled every 2.5 m over the whole map.
+    const n = snowNormal.clone();
+    n.repeat.set(W / 2.5, H / 2.5);
+    n.needsUpdate = true;
+    mat.normalMap = n;
+    mat.normalScale.set(0.7, 0.7);
+  }
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
