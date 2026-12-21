@@ -4,6 +4,7 @@
 // Layout coordinates are metres with x = east, y = north. In the 3D scene we use
 // X = east, Z = -north, Y = up, so a layout point [x, y] sits at (x, h, -y).
 
+import { roundabout } from './start.js';
 import { RiverPath } from './riverpath.js';
 
 const base = import.meta.env.BASE_URL;
@@ -102,6 +103,36 @@ export class WorldData {
     this.river = layout.river?.pts?.length > 3 ? new RiverPath(layout.river) : null;
     if (this.river) this.carveRiver();
     this.frozen = this.flattenWater();
+    this.plaza = this.levelPlaza();
+  }
+
+  /**
+   * The island in the Athletic Club Boulevard roundabout is graded level for
+   * the fountain plaza: flat out to two thirds of its radius, easing back into
+   * the real slope by the kerb, with the pond's bed dug half a metre down.
+   * Returns { c, island, pondR, level } or null.
+   */
+  levelPlaza() {
+    const rb = roundabout(this);
+    if (!rb) return null;
+    const t = this.t, [cx, cy] = rb.c, island = rb.radius - 5, pondR = island * 0.56;
+    let sum = 0, n = 0;
+    for (let r = 0; r <= island; r += 2)
+      for (let k = 0; k < 16; k++) { sum += this.rawHeight(cx + Math.cos((k / 16) * Math.PI * 2) * r, cy + Math.sin((k / 16) * Math.PI * 2) * r); n++; }
+    const level = sum / n;
+    const i0 = Math.max(0, Math.floor((cx - island - t.minX) / t.step)), i1 = Math.min(t.cols - 1, Math.ceil((cx + island - t.minX) / t.step));
+    const j0 = Math.max(0, Math.floor((cy - island - t.minY) / t.step)), j1 = Math.min(t.rows - 1, Math.ceil((cy + island - t.minY) / t.step));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(t.minX + i * t.step - cx, t.minY + j * t.step - cy);
+        if (d > island) continue;
+        const k = j * t.cols + i;
+        const u = Math.min(1, Math.max(0, (d - island * 0.66) / (island * 0.34)));
+        const w = u * u * (3 - 2 * u);
+        const flat = d < pondR - 2 ? level - 0.5 : level;
+        this.heights[k] = flat * (1 - w) + this.heights[k] * w;
+      }
+    return { c: rb.c, island, pondR, level };
   }
 
   /**

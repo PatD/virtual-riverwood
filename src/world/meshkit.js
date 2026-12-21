@@ -130,6 +130,30 @@ export class MeshKit {
     }
   }
 
+  /**
+   * Append any BufferGeometry (positions and normals), placed by m, in one
+   * colour. UVs are projected along each vertex's main normal axis, 1 unit = 1 m.
+   */
+  geometry(mat, geo, m, color) {
+    const b = this.bucket(mat);
+    _nm.getNormalMatrix(m);
+    _c.set(color);
+    const p = geo.attributes.position, n = geo.attributes.normal;
+    const start = b.count;
+    for (let i = 0; i < p.count; i++) {
+      _v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m);
+      _n.set(n.getX(i), n.getY(i), n.getZ(i)).applyMatrix3(_nm).normalize();
+      b.pos.push(_v.x, _v.y, _v.z);
+      b.nor.push(_n.x, _n.y, _n.z);
+      const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
+      b.uv.push(...(ay >= ax && ay >= az ? [_v.x, _v.z] : ax >= az ? [_v.z, _v.y] : [_v.x, _v.y]));
+      b.col.push(_c.r, _c.g, _c.b);
+    }
+    if (geo.index) for (let i = 0; i < geo.index.count; i++) b.idx.push(start + geo.index.getX(i));
+    else for (let i = 0; i < p.count; i++) b.idx.push(start + i);
+    b.count += p.count;
+  }
+
   /** Build merged meshes, one per material. */
   build(materials, { castShadow = true, receiveShadow = true } = {}) {
     const group = new THREE.Group();

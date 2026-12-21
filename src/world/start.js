@@ -1,18 +1,18 @@
 // Where a walk through Riverwood begins.
 
 /**
- * Where a walk begins: on the edge of the roundabout on Athletic Club
- * Boulevard, the village's commons, facing its middle. Falls back to the
+ * Where a walk begins: on the walk round the fountain plaza in the roundabout
+ * on Athletic Club Boulevard, facing the fountain. Falls back to the
  * middle of the map if the street is missing.
  */
 export function startPose(world, collision = null) {
   const rb = roundabout(world);
   if (!rb) return { x: 0, y: 0, facing: 0 };
   const { c, radius } = rb;
-  // Stand at the edge of the green in the middle, looking across it.
+  // Stand on the paved ring walk round the fountain, looking across the pond.
   for (let k = 0; k < 16; k++) {
     const ang = Math.PI * 1.25 + (k * Math.PI * 2) / 16;
-    const d = radius > 11 ? radius * 0.55 : radius + 7; // on the green, else on the verge
+    const d = radius > 11 ? (radius - 5) * 0.88 : radius + 7; // on the walk, else on the verge
     const x = c[0] + Math.cos(ang) * d, y = c[1] + Math.sin(ang) * d;
     if (!world.insideBoundary(x, y)) continue;
     if (collision && collision.blocked(x, -y, 0.6)) continue;

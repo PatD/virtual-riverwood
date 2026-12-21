@@ -285,7 +285,29 @@ function axeGeometry() {
   return mergeSimple([handle, head]);
 }
 
-function mergeSimple(geos) {
+/**
+ * Freeze a figure in one pose as a single geometry (in the figure's own frame,
+ * feet at the origin, facing +Z): for statues. `hidden` parts are left out.
+ */
+export function posedGeometry(parts, pose = {}, hidden = new Set()) {
+  const index = Object.fromEntries(parts.map((p, i) => [p.name, i]));
+  const world = [];
+  const geos = [];
+  parts.forEach((p, i) => {
+    const r = pose[p.name] || ZERO;
+    _e.set(r[0], r[1], r[2], 'YXZ');
+    _q.setFromEuler(_e);
+    const m = new THREE.Matrix4().compose(_p.set(p.pivot[0], p.pivot[1], p.pivot[2]), _q, _s.set(1, 1, 1));
+    if (p.parent) m.premultiply(world[index[p.parent]]);
+    world[i] = m;
+    if (!hidden.has(p.name)) geos.push(p.geo.clone().applyMatrix4(m));
+  });
+  const g = mergeSimple(geos);
+  g.userData.joints = Object.fromEntries(parts.map((p, i) => [p.name, world[i]]));
+  return g;
+}
+
+export function mergeSimple(geos) {
   const pos = [], nor = [], idx = [];
   let off = 0;
   for (const g of geos) {
@@ -307,31 +329,93 @@ export function quadrupedParts(o) {
   const {
     bodyL = 1.2, bodyH = 0.5, bodyW = 0.4, legH = 0.8, legW = 0.1,
     neckL = 0.55, neckW = 0.2, headL = 0.4, headH = 0.22, headW = 0.2,
-    tailL = 0.15, ears = true, antlers = null, mane = false,
+    tailL = 0.15, ears = true, antlers = null, mane = false, tuft = false,
   } = o;
   const y = legH + bodyH / 2;
+  const legLen = legH + bodyH * 0.15;
   const parts = [
-    { name: 'body', parent: null, pivot: [0, y, 0], geo: pivotBox(bodyW, bodyH, bodyL) },
-    { name: 'neck', parent: 'body', pivot: [0, bodyH * 0.2, bodyL * 0.42], geo: pivotBox(neckW, neckL, neckW * 1.1, 0, neckL / 2, 0) },
-    { name: 'head', parent: 'neck', pivot: [0, neckL, 0], geo: pivotBox(headW, headH, headL, 0, 0, headL * 0.35) },
-    { name: 'tail', parent: 'body', pivot: [0, bodyH * 0.35, -bodyL / 2], geo: pivotBox(0.07, 0.07, tailL, 0, 0, -tailL / 2) },
+    { name: 'body', parent: null, pivot: [0, y, 0], geo: bodyGeometry(bodyL, bodyH, bodyW) },
+    { name: 'neck', parent: 'body', pivot: [0, bodyH * 0.2, bodyL * 0.42], geo: neckGeometry(neckL, neckW) },
+    { name: 'head', parent: 'neck', pivot: [0, neckL, 0], geo: snoutGeometry(headL, headH, headW) },
+    { name: 'tail', parent: 'body', pivot: [0, bodyH * 0.35, -bodyL / 2], geo: tailGeometry(tailL, tuft || mane) },
   ];
   if (ears) {
-    parts.push({ name: 'earL', parent: 'head', pivot: [headW * 0.35, headH * 0.5, 0], geo: pivotBox(0.05, 0.14, 0.04, 0.02, 0.06, 0) });
-    parts.push({ name: 'earR', parent: 'head', pivot: [-headW * 0.35, headH * 0.5, 0], geo: pivotBox(0.05, 0.14, 0.04, -0.02, 0.06, 0) });
+    for (const [n, s] of [['earL', 1], ['earR', -1]]) {
+      const ear = pivotCyl(0, 0.032, 0.14, 0, 0.07, 0, { sz: 0.55, seg: 6 });
+      ear.rotateZ(-s * 0.25);
+      ear.translate(s * 0.015, 0, 0);
+      parts.push({ name: n, parent: 'head', pivot: [s * headW * 0.32, headH * 0.38, -headL * 0.02], geo: ear });
+    }
   }
-  if (antlers) parts.push({ name: 'antlers', parent: 'head', pivot: [0, headH * 0.5, -0.02], geo: antlerGeometry(antlers) });
-  if (mane) parts.push({ name: 'mane', parent: 'neck', pivot: [0, 0, -neckW * 0.55], geo: pivotBox(0.06, neckL, 0.1, 0, neckL / 2, 0) });
+  if (antlers) parts.push({ name: 'antlers', parent: 'head', pivot: [0, headH * 0.4, -0.02], geo: antlerGeometry(antlers) });
+  if (mane) {
+    // A crest of hair down the back of the neck, thick at the poll.
+    const crest = pivotCyl(0.05, 0.035, neckL * 1.02, 0, neckL / 2, 0, { sz: 1.9, seg: 8 });
+    parts.push({ name: 'mane', parent: 'neck', pivot: [0, 0, -neckW * 0.42], geo: crest });
+  }
   for (const [n, x, z] of [['legFL', 1, 1], ['legFR', -1, 1], ['legBL', 1, -1], ['legBR', -1, -1]]) {
-    parts.push({ name: n, parent: 'body', pivot: [x * (bodyW / 2 - legW / 2), -bodyH * 0.35, z * (bodyL / 2 - legW)], geo: pivotBox(legW, legH + bodyH * 0.15, legW * 1.1, 0, -(legH + bodyH * 0.15) / 2, 0) });
+    parts.push({ name: n, parent: 'body', pivot: [x * (bodyW / 2 - legW * 0.6), -bodyH * 0.3, z * (bodyL / 2 - legW * 1.3)], geo: legGeometry(legLen, legW, z < 0, bodyH * 0.32) });
   }
   return parts;
 }
 
+/** A barrel of a body: a long ellipsoid with a deeper chest and a round rump. */
+function bodyGeometry(L, H, W) {
+  const barrel = pivotBall(W * 0.47, H * 0.46, L * 0.5, 0, 0, 0, Math.PI, 16);
+  const chest = pivotBall(W * 0.5, H * 0.52, L * 0.22, 0, H * 0.02, L * 0.29, Math.PI, 12);
+  const withers = pivotBall(W * 0.34, H * 0.3, L * 0.16, 0, H * 0.28, L * 0.3, Math.PI, 10);
+  const rump = pivotBall(W * 0.53, H * 0.5, L * 0.24, 0, H * 0.06, -L * 0.28, Math.PI, 12);
+  return mergeSimple([barrel, chest, withers, rump]);
+}
+
+/** A neck rising from its pivot: deep where it meets the chest, slimmer at the throat. */
+function neckGeometry(L, W) {
+  const neck = pivotCyl(W * 0.4, W * 0.56, L, 0, L / 2, 0, { sz: 1.25, seg: 10 });
+  const base = pivotBall(W * 0.56, W * 0.5, W * 0.7, 0, 0, 0, Math.PI, 10);
+  const poll = pivotBall(W * 0.42, W * 0.36, W * 0.5, 0, L, 0, Math.PI, 10);
+  return mergeSimple([neck, base, poll]);
+}
+
+/** A skull tapering into a muzzle, pointing forward (+Z) from the neck. */
+function snoutGeometry(L, H, W) {
+  const skull = pivotBall(W * 0.5, H * 0.52, L * 0.3, 0, 0, L * 0.08, Math.PI, 12);
+  const muzzle = pivotCyl(H * 0.3, H * 0.44, L * 0.62, 0, 0, 0, { sx: W / H, seg: 10 });
+  muzzle.rotateX(Math.PI / 2);
+  muzzle.translate(0, -H * 0.08, L * 0.42);
+  const nose = pivotBall(W * 0.36, H * 0.3, L * 0.13, 0, -H * 0.1, L * 0.72, Math.PI, 10);
+  const jaw = pivotBall(W * 0.42, H * 0.3, L * 0.24, 0, -H * 0.22, L * 0.18, Math.PI, 10);
+  return mergeSimple([skull, muzzle, nose, jaw]);
+}
+
+/** A tail trailing back (-Z) from its root: a hairy switch for horses, a brush or a stub for the rest. */
+function tailGeometry(L, hairy) {
+  const tail = pivotCyl(hairy ? 0.09 : 0.025, hairy ? 0.05 : 0.045, L, 0, -L / 2, 0, { seg: 8 });
+  tail.rotateX(-Math.PI / 2);
+  const tip = pivotBall(hairy ? 0.09 : 0.035, hairy ? 0.09 : 0.035, hairy ? 0.06 : 0.04, 0, 0, -L, Math.PI, 8);
+  return mergeSimple([tail, tip]);
+}
+
+/**
+ * A leg hanging from the hip or shoulder: the muscled upper part reaches `up`
+ * metres back into the body so it blends in, then a slim shank, a fetlock and
+ * a hoof or paw.
+ */
+function legGeometry(len, w, hind, up) {
+  const upLen = len * 0.42, back = hind ? -w * 0.2 : 0, r0 = w * (hind ? 1.05 : 0.88);
+  const upper = pivotCyl(r0, w * 0.5, up + upLen, 0, (up - upLen) / 2, back, { sz: 1.3, seg: 10 });
+  const top = pivotBall(r0, w * 0.7, r0 * 1.3, 0, up, back, Math.PI, 10);
+  const shank = pivotCyl(w * 0.4, w * 0.47, len - upLen - w * 0.4, 0, -(upLen + len - w * 0.4) / 2, 0, { sz: 1.15, seg: 8 });
+  const fetlock = pivotBall(w * 0.44, w * 0.42, w * 0.48, 0, -len + w * 0.55, 0, Math.PI, 8);
+  const hoof = pivotCyl(w * 0.42, w * 0.52, w * 0.36, 0, -len + w * 0.18, w * 0.05, { seg: 8 });
+  return mergeSimple([upper, top, shank, fetlock, hoof]);
+}
+
 function antlerGeometry(kind) {
   const bits = [];
+  // Round tines: a tapered cylinder of length h, rotated and moved like the old boxes.
   const add = (w, h, d, x, y, z, rz, rx = 0) => {
-    const g = new THREE.BoxGeometry(w, h, d);
+    const r = Math.min(w, d) / 2;
+    const g = new THREE.CylinderGeometry(r * 0.6, r, h, 6);
     g.rotateX(rx);
     g.rotateZ(rz);
     g.translate(x, y, z);
@@ -346,7 +430,10 @@ function antlerGeometry(kind) {
       add(0.04 * k, 0.45 * k, 0.04 * k, s * 0.15 * k, 0.2 * k, -0.05, -s * 0.5);
       add(0.035 * k, 0.3 * k, 0.035 * k, s * 0.3 * k, 0.42 * k, 0.0, -s * 0.15);
       add(0.03 * k, 0.22 * k, 0.03 * k, s * 0.2 * k, 0.4 * k, 0.08, s * 0.3, 0.5);
-      if (big) add(0.18, 0.04, 0.25, s * 0.42, 0.62, -0.02, -s * 0.4);
+      if (big) {
+        // The elk's broad palm, flattened.
+        bits.push(pivotBall(0.14, 0.03, 0.12, s * 0.42, 0.62, -0.02, Math.PI, 8));
+      }
     }
   }
   return mergeSimple(bits);
@@ -354,24 +441,24 @@ function antlerGeometry(kind) {
 
 export function chickenParts() {
   return [
-    { name: 'body', parent: null, pivot: [0, 0.24, 0], geo: pivotBox(0.2, 0.2, 0.28) },
-    { name: 'tail', parent: 'body', pivot: [0, 0.06, -0.13], geo: pivotBox(0.06, 0.16, 0.1, 0, 0.06, -0.03) },
-    { name: 'head', parent: 'body', pivot: [0, 0.08, 0.12], geo: pivotBox(0.1, 0.12, 0.1, 0, 0.07, 0.02) },
-    { name: 'beak', parent: 'head', pivot: [0, 0.07, 0.07], geo: pivotBox(0.04, 0.03, 0.05, 0, 0, 0.02) },
-    { name: 'comb', parent: 'head', pivot: [0, 0.13, 0.02], geo: pivotBox(0.02, 0.05, 0.07, 0, 0.02, 0) },
-    { name: 'legL', parent: 'body', pivot: [0.05, -0.08, 0], geo: pivotBox(0.025, 0.16, 0.025, 0, -0.08, 0) },
-    { name: 'legR', parent: 'body', pivot: [-0.05, -0.08, 0], geo: pivotBox(0.025, 0.16, 0.025, 0, -0.08, 0) },
+    { name: 'body', parent: null, pivot: [0, 0.24, 0], geo: mergeSimple([pivotBall(0.1, 0.1, 0.15), pivotBall(0.08, 0.08, 0.06, 0, 0.03, 0.09, Math.PI, 10)]) },
+    { name: 'tail', parent: 'body', pivot: [0, 0.06, -0.13], geo: pivotBall(0.03, 0.09, 0.06, 0, 0.06, -0.03, Math.PI, 8) },
+    { name: 'head', parent: 'body', pivot: [0, 0.08, 0.12], geo: mergeSimple([pivotBall(0.05, 0.06, 0.055, 0, 0.07, 0.02, Math.PI, 10), pivotCyl(0.035, 0.045, 0.08, 0, 0.01, 0.0, { seg: 8 })]) },
+    { name: 'beak', parent: 'head', pivot: [0, 0.07, 0.07], geo: (() => { const g = new THREE.ConeGeometry(0.018, 0.05, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.02); return g; })() },
+    { name: 'comb', parent: 'head', pivot: [0, 0.13, 0.02], geo: pivotBall(0.012, 0.03, 0.04, 0, 0.015, 0, Math.PI, 8) },
+    { name: 'legL', parent: 'body', pivot: [0.05, -0.08, 0], geo: pivotCyl(0.012, 0.012, 0.16, 0, -0.08, 0, { seg: 5 }) },
+    { name: 'legR', parent: 'body', pivot: [-0.05, -0.08, 0], geo: pivotCyl(0.012, 0.012, 0.16, 0, -0.08, 0, { seg: 5 }) },
   ];
 }
 
 export function rabbitParts() {
   return [
-    { name: 'body', parent: null, pivot: [0, 0.16, 0], geo: pivotBox(0.16, 0.16, 0.28) },
-    { name: 'head', parent: 'body', pivot: [0, 0.06, 0.13], geo: pivotBox(0.12, 0.12, 0.13, 0, 0.04, 0.04) },
-    { name: 'earL', parent: 'head', pivot: [0.03, 0.1, 0.02], geo: pivotBox(0.03, 0.14, 0.025, 0, 0.07, 0) },
-    { name: 'earR', parent: 'head', pivot: [-0.03, 0.1, 0.02], geo: pivotBox(0.03, 0.14, 0.025, 0, 0.07, 0) },
-    { name: 'tail', parent: 'body', pivot: [0, 0.03, -0.15], geo: pivotBox(0.07, 0.07, 0.05) },
-    { name: 'legB', parent: 'body', pivot: [0, -0.04, -0.08], geo: pivotBox(0.17, 0.1, 0.16, 0, -0.05, 0) },
-    { name: 'legF', parent: 'body', pivot: [0, -0.05, 0.1], geo: pivotBox(0.12, 0.1, 0.05, 0, -0.05, 0) },
+    { name: 'body', parent: null, pivot: [0, 0.16, 0], geo: mergeSimple([pivotBall(0.08, 0.08, 0.14), pivotBall(0.09, 0.09, 0.09, 0, 0.01, -0.06, Math.PI, 10)]) },
+    { name: 'head', parent: 'body', pivot: [0, 0.06, 0.13], geo: pivotBall(0.06, 0.06, 0.07, 0, 0.04, 0.04, Math.PI, 10) },
+    { name: 'earL', parent: 'head', pivot: [0.03, 0.1, 0.02], geo: pivotBall(0.017, 0.07, 0.012, 0, 0.07, 0, Math.PI, 6) },
+    { name: 'earR', parent: 'head', pivot: [-0.03, 0.1, 0.02], geo: pivotBall(0.017, 0.07, 0.012, 0, 0.07, 0, Math.PI, 6) },
+    { name: 'tail', parent: 'body', pivot: [0, 0.03, -0.15], geo: pivotBall(0.035, 0.035, 0.03, 0, 0, 0, Math.PI, 8) },
+    { name: 'legB', parent: 'body', pivot: [0, -0.04, -0.08], geo: mergeSimple([pivotBall(0.04, 0.05, 0.08, 0.055, -0.05, 0, Math.PI, 8), pivotBall(0.04, 0.05, 0.08, -0.055, -0.05, 0, Math.PI, 8)]) },
+    { name: 'legF', parent: 'body', pivot: [0, -0.05, 0.1], geo: mergeSimple([pivotCyl(0.018, 0.018, 0.1, 0.035, -0.05, 0, { seg: 6 }), pivotCyl(0.018, 0.018, 0.1, -0.035, -0.05, 0, { seg: 6 })]) },
   ];
 }

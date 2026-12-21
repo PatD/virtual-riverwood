@@ -103,3 +103,34 @@ describe('hand-laid cobbles', () => {
     expect(area(loose)).toBeLessThan(area(tight) * 0.9);
   });
 });
+
+describe('hand-laid wobble', () => {
+  const flat = () => 10;
+  const straight = [[0, 0], [100, 0]];
+
+  it('leaves a ribbon straight unless asked', () => {
+    const r = ribbon(straight, 6, flat);
+    for (let i = 0; i < r.pos.length; i += 12) expect(r.pos[i + 5] + r.pos[i + 8]).toBeCloseTo(0, 6);
+  });
+
+  it('drifts a few percent off true, gently, and meets the ends exactly', () => {
+    const r = ribbon(straight, 6, flat, { wobble: 0.03, seed: 4 });
+    const n = r.pos.length / 12;
+    let maxOff = 0, maxStep = 0, prev = 0;
+    for (let k = 0; k < n; k++) {
+      const zl = r.pos[k * 12 + 5], zr = r.pos[k * 12 + 8];
+      const mid = (zl + zr) / 2;
+      maxOff = Math.max(maxOff, Math.abs(mid));
+      if (k) maxStep = Math.max(maxStep, Math.abs(mid - prev));
+      prev = mid;
+      // Width stays within about 3% x 2 edges of what was asked.
+      expect(Math.abs(Math.abs(zl - zr) - 6)).toBeLessThan(6 * 0.03 * 2.4 + 1e-6);
+    }
+    expect(maxOff).toBeGreaterThan(0.1);
+    expect(maxOff).toBeLessThan(0.03 * 9 + 0.2);
+    expect(maxStep).toBeLessThan(0.3); // over 2 m: a curve, not a kink
+    const first = r.pos.slice(0, 12), last = r.pos.slice(-12);
+    expect((first[5] + first[8]) / 2).toBeCloseTo(0, 6);
+    expect((last[5] + last[8]) / 2).toBeCloseTo(0, 6);
+  });
+});

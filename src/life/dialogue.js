@@ -75,6 +75,7 @@ const WORK = {
   sitter: ['Keeping this fire company. It does not talk back.', 'Resting my old bones. I did my share of shovelling years ago.'],
   knight: ['Walking the Watch. Someone has to keep the lanes safe.', 'Patrol, from {street} to the river and back.'],
   archer: ['Watching the tree line. Wolves come close in deep winter.', 'I keep my eye on the far fields and my bow strung.'],
+  fountain: ['Fishing the fountain pond. It never freezes, so the trout gather here.', 'Watching my line and the statues. Neither has moved all morning.'],
   fisher: ['Fishing the ice. Perch, mostly, if they are biting.', 'Sitting over a hole in the ice, waiting. It is more fun than it sounds.'],
   kid: ['Snowballs! And hiding from chores.', 'I am the fastest runner on {street}. Want to race?'],
   driver: ['Hauling goods from one end of Riverwood to the other.', 'Driving the cart. The horses know the way better than I do.'],

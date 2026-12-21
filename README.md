@@ -19,7 +19,7 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 | E | Greet the villager you're facing, or go through the door you're facing |
 | M | Map (click a waystone, or press 1 to 8, to travel) |
 | T | Pass an hour |
-| V | Sound on/off |
+| V | Mute / unmute sound (also the speaker button, top right; remembered between visits) |
 | R | Turn into a raven and fly (look where you want to go, Space/C to climb or sink, Shift to fly fast); R again glides you down to open ground |
 | Esc | Close the map, or pause |
 | DRAGON | Typed in capitals: call the frost dragon down beside you |
@@ -50,17 +50,21 @@ Eight carved waystones stand at street corners, chosen from the real intersectio
 
 The minimap in the bottom-right corner turns with you, so the way you're facing is always up. North rides around its rim, and waystones beyond its edge are pinned to the rim in their direction.
 
+## The fountain plaza
+
+A walk begins on the paved ring round the fountain in the Athletic Club Boulevard roundabout (`src/world/plaza.js`), laid out from the satellite view of the real one: a round pond about half the island across, grass, a ring walk near the kerb and a wider paved landing on the north side. Where the real fountain has five jets, five stone statues stand on plinths in the water (a knight, a maiden with a ewer, an archer, a howling wolf and an old fisher with his catch), each arcing a jet back toward the middle, where a fisherman lifts a great fish over a two-tier fountain. The moving water keeps the pond from freezing, so people fish from stools on the bank. Wooden benches face the water. The island is graded level in `WorldData.levelPlaza()`, and the statues are posed villager and animal figures frozen into stone (`posedGeometry` in `src/life/rig.js`).
+
 ## Going indoors
 
 Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. Every real business inside the walls has a front door of its own with a hanging sign carrying its real name and an emblem of its trade, so a strip like the Food Lion plaza has a row of doors along its front, one per shop, in the order they stand. A business with no mapped building (the credit union, for one) gets a small shop built where the listing is, facing the street (`src/world/shops.js`, signs in `src/world/signs.js`). The schools are great halls. The trade mapping lives in `src/world/businesses.js`.
 
 ## Cobbled streets
 
-Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are packed biggest-first, middling ones fill the gaps and small chips wedge into what is left, then each stone is grown out to meet its neighbours, so there are no rows and no two stones match. Each gets its own rock colour and its own amount of dirt: some scrubbed clean, some caked in mud, moss or soot, with broad unswept patches and snow lodged in the joints. Footpaths and garden paths use bigger, looser stones with bare earth between them. Houses are built 5% smaller than their real footprints so neighbours have a little more room between them.
+Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are packed biggest-first, middling ones fill the gaps and small chips wedge into what is left, then each stone is grown out to meet its neighbours, so there are no rows and no two stones match. Each gets its own rock colour and its own amount of dirt: some scrubbed clean, some caked in mud, moss or soot, with broad unswept patches and snow lodged in the joints. Footpaths and garden paths use bigger, looser stones with bare earth between them. No street runs quite true: each drifts a few per cent from side to side and each edge wanders on its own (`WOBBLE` in `cobbles.js`), easing back to the mapped line at junctions. Houses are built 5% smaller than their real footprints so neighbours have a little more room between them.
 
 ## People and ice fishing
 
-Villagers are built from rounded, smooth-shaded parts. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
+Villagers and animals are built from rounded, smooth-shaded parts: horses, deer, elk, dogs, goats and foxes have barrel bodies, tapered necks and muzzles, and legs that swell into the shoulder and hip. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
 
 ## Talking and the village day
 
