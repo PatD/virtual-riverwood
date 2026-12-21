@@ -22,6 +22,9 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 | V | Sound on/off |
 | R | Turn into a raven and fly (look where you want to go, Space/C to climb or sink, Shift to fly fast); R again glides you down to open ground |
 | Esc | Close the map, or pause |
+| DRAGON | Typed in capitals: call the frost dragon down beside you |
+
+A frost dragon sometimes wheels over the village, at most three times in any hour of play. Stand still for a few minutes while it is overhead and it comes down near you to roar and breathe a plume of frost; walk up to it and it takes off again. There is no fighting it.
 
 On phones and tablets, the left thumb is a joystick (push it to the rim to run) and dragging anywhere on the right looks around. Buttons for Jump and Map sit at the bottom right, and a Use button appears with what it will do (Greet, Enter, Travel, Leave). Phones get a lighter renderer: no shadows, a lower pixel ratio and a shorter draw distance.
 
