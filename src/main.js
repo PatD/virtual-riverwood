@@ -15,6 +15,7 @@ import { Life } from './life/life.js';
 import { Player } from './player.js';
 import { RavenLens, findLandingSpot } from './raven.js';
 import { HUD } from './ui/hud.js';
+import { Dragon } from './dragon.js';
 import { Controls } from './controls.js';
 import { chooseWaystones, buildWaystones } from './world/waystones.js';
 import { chooseHoles, buildIceFishing } from './world/icefishing.js';
@@ -193,6 +194,45 @@ async function init() {
       sound.caw();
       hud.flash(TOUCH ? 'You take the form of a raven. Look up to climb; tap Land to come down.' : 'You take the form of a raven. Look where you want to go; R to land.', 4);
     }
+  }
+
+  // ---- the frost dragon ----
+  // Open ground for it to land on: clear of buildings, trees, the river and the fog wall.
+  const dragon = new Dragon(scene, {
+    groundAt: (x, z) => world.groundAt(x, z),
+    clear: (x, z, r) => world.boundaryDistance(x, -z).d > r + 20 && !world.inRiver(x, -z, r) && collision.roofAt(x, z, r) === -Infinity && !collision.blocked(x, z, r),
+  });
+  const DRAGON_SHOUTS = [
+    'Dragon! Get down, get down!', 'By the old gods... stay still. It is only looking.', 'Don\'t run. Whatever you do, don\'t run.',
+    'A frost drake, here? Mind your fingers, it bites with cold.', 'Easy now. It has come for a look at you, not a meal.', 'Gods, the size of it!',
+  ];
+  dragon.on = {
+    sighted(d) { hud.flash('A dragon wheels high above the rooftops.', 4); sound.roar(d, 0.8); },
+    landed(d) {
+      sound.thud(d);
+      // Someone nearby always has something to say about it.
+      let who = null, best = 50;
+      for (const a of life.agents.human || []) {
+        const dd = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
+        if (a.name && !a.hidden.has('*') && dd < best) { best = dd; who = a; }
+      }
+      if (who) setTimeout(() => { hud.say(who.name, DRAGON_SHOUTS[Math.floor(Math.random() * DRAGON_SHOUTS.length)]); sound.voice('grunt', voiceOf(who), best); }, 900);
+    },
+    roar(d) { sound.roar(d); },
+    breath(d) { sound.frostBreath(d); },
+    wingbeat(d, amp) { sound.dragonWing(d, amp); },
+    thud(d) { sound.thud(d); },
+    fled(d) { if (d < 60) hud.flash('The dragon beats its great wings and takes to the sky.', 3); },
+  };
+  /** Typing DRAGON (in capitals) calls it down beside you. */
+  function summonDragon() {
+    const f = player.forward;
+    const r = dragon.summon({ x: player.pos.x, z: player.pos.z, fx: f.x, fz: f.z, onFoot: !player.flying && !player.landing && !busy, indoors: !!inside });
+    if (r === 'indoors') hud.flash('Somewhere far off, something vast answers. It will not come to you indoors.', 4);
+    else if (r === 'aloft') hud.flash('A dragon will not answer a raven. Land first.', 3);
+    else if (r === 'nowhere') hud.flash('A dragon answers your call, but finds nowhere open to land here.', 4);
+    else if (r === 'here') hud.flash('The dragon lifts its head and answers you.', 3);
+    else { hud.flash('You call out, and far off a dragon answers.', 4); setTimeout(() => sound.roar(Math.max(300, dragon.distTo(player.pos.x, player.pos.z)), 0.9), 1200); }
   }
 
   let wallToast = 0;
@@ -402,6 +442,7 @@ async function init() {
       KeyV() { hud.flash(sound.toggle() ? 'Sound on' : 'Sound off', 1.5); },
       KeyR: toggleRaven,
     },
+    words: { DRAGON: summonDragon },
   });
 
   const touch = TOUCH ? new TouchControls(player, {
@@ -444,7 +485,14 @@ async function init() {
     frame++;
     if (started) {
       atmosphere.hour = (atmosphere.hour + dt / 120) % 24; // one hour every two minutes
-      if (!window.riverwood?.freeCam && !hud.mapOpen) player.update(dt);
+      if (!window.riverwood?.freeCam && !hud.mapOpen) {
+        player.update(dt);
+        // A roar close by shakes the ground under you.
+        if (dragon.shake > 0 && !inside) {
+          const s = dragon.shake * 0.12;
+          camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s;
+        }
+      }
       wallToast -= dt;
       ceilingToast -= dt;
       bumpCool -= dt;
@@ -454,6 +502,15 @@ async function init() {
       }
     }
     river.update(dt);
+    {
+      const f = player.forward;
+      dragon.update(dt, {
+        x: player.pos.x, z: player.pos.z, fx: f.x, fz: f.z,
+        onFoot: !player.flying && !player.landing && !busy, indoors: !!inside,
+        paused: !started || controls.paused || hud.mapOpen,
+      });
+      dragon.frost.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    }
     // Raven form: wider fish-eye view, a longer sight line and thinner fog up
     // high, the mist wall rising to hide the world's edge, rushing air.
     const flying = player.flying && !inside;
@@ -513,7 +570,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { lens, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { dragon, lens, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

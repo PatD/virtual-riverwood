@@ -28,6 +28,32 @@ export function digitIndex(code) {
   return m ? Number(m[1]) - 1 : -1;
 }
 
+/**
+ * Secret words typed in capitals while walking. `key(k)` takes each key
+ * pressed and returns true when that key belongs to a word in progress, so
+ * its usual action should be skipped; finishing a word calls its function.
+ */
+export class TypedWords {
+  constructor(words) {
+    this.words = words;
+    this.typed = '';
+  }
+
+  key(k) {
+    if (typeof k !== 'string' || k.length !== 1 || !/[A-Z]/.test(k)) {
+      if (k !== 'Shift' && k !== 'CapsLock') this.typed = '';
+      return false;
+    }
+    let typed = this.typed + k;
+    // Keep the longest tail of what was typed that still starts a word.
+    while (typed && !Object.keys(this.words).some((w) => w.startsWith(typed))) typed = typed.slice(1);
+    this.typed = typed;
+    const done = this.words[typed];
+    if (done) { this.typed = ''; done(); return true; }
+    return typed.length >= 2;
+  }
+}
+
 export class Controls {
   /**
    * @param {object} o
@@ -37,9 +63,11 @@ export class Controls {
    * @param {() => void} o.onPause  show the pause screen
    * @param {Record<string, () => void>} o.actions  extra key actions while walking, by code
    * @param {() => boolean} [o.canOpenMap]  false while the map makes no sense (indoors)
+   * @param {Record<string, () => void>} [o.words]  words typed in capitals, such as DRAGON
    */
-  constructor({ canvas, player, hud, onPause, actions, canOpenMap = () => true }) {
+  constructor({ canvas, player, hud, onPause, actions, canOpenMap = () => true, words = {} }) {
     Object.assign(this, { canvas, player, hud, onPause, actions, canOpenMap });
+    this.words = new TypedWords(words);
     this.active = false; // true once the player has entered the village
     this.travelling = false;
     hud.onTravel = (stone) => this.travel(stone);
@@ -67,6 +95,9 @@ export class Controls {
       return;
     }
     if (!this.player.active || this.travelling) return;
+    // A capital letter that is part of a word being typed (the R in DRAGON)
+    // doesn't also fire its key's action.
+    if (this.words.key(e.key)) return;
     if (code === 'KeyM') { e.preventDefault(); this.openMap(); return; }
     const act = this.actions[code];
     if (act) { e.preventDefault(); act(); }
