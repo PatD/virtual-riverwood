@@ -89,6 +89,9 @@ function relRings(rel, role) {
   return out;
 }
 
+// Homes newer than OSM (and than the 2014 lidar): outlines from new-homes.json.
+const NEW_HOMES = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'new-homes.json'), 'utf8')).homes;
+
 const rings = new Map();
 const holesOf = new Map();
 let shaped = 0;
@@ -102,6 +105,8 @@ for (const b of layout.buildings) {
     if (!pts) continue;
     pts = [...pts, pts[0]];
     holesOf.set(b.id, relRings(rel, 'inner'));
+  } else if (b.added) {
+    pts = NEW_HOMES[b.id - 910000000].ring.map(([lat, lon]) => project(lat, lon));
   } else {
     const way = ways.get(b.id);
     if (!way) continue;
@@ -234,7 +239,7 @@ const pct = (a, q) => { const s = [...a].sort((p, q2) => p - q2); return s[Math.
 let measured = 0;
 const forms = { gable: 0, hip: 0, flat: 0, across: 0 };
 for (const b of layout.buildings) {
-  if (!b._pts) continue;
+  if (!b._pts || b.added) continue; // nothing built there yet when the lidar flew
   const roof = b._roof, ground = b._ground;
   if (roof.length >= 12 && ground.length >= 5) {
     const g = median(ground);

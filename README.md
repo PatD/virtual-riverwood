@@ -104,6 +104,21 @@ The site is a Progressive Web App. After the first online visit, a service worke
 
 The fog wall follows the OSM "Riverwood" neighbourhood outline, extended in the north-east to take in the Food Lion plaza on Pritchard Road and the Riverwood Ranch townhomes (`NE_EDGE` in the bake script), and in the west out past the far bank of the Neuse River, so the river and the Clayton River Walk along its east bank are in play.
 
+### Homes newer than the map
+
+Walton Farms (Gretzky Parkway, Picabo Street, Club Connection Boulevard, Favre Street and Thorpe Street) was built faster than OpenStreetMap could draw it: the streets are mapped but the homes aren't. `scripts/fetch-new-homes.py` fills the gap from the [Overture Maps](https://overturemaps.org/) release on AWS and writes `scripts/new-homes.json`, which the bake merges in:
+
+- **Footprints** around Gretzky Parkway and Picabo Street are Microsoft's building outlines (ODbL).
+- **Favre and Thorpe Streets** are too new for any open footprint set. Each home stands at its point in the US DOT's National Address Database, set back from the street and given the typical outline of its neighbours.
+- **The apartment blocks** on Club Connection Boulevard are placed one per address.
+
+An OSM building on the same spot always wins, so these retire as the map catches up. The fog wall is moved out in the south to take in Favre Street, Thorpe Street and the pond below them (`SW_EDGE` in the bake script).
+
+```bash
+pip install pyarrow shapely
+python3 scripts/fetch-new-homes.py        # then npm run bake-data
+```
+
 ### The Neuse River and the River Walk
 
 The bake chains the OSM centreline of the Neuse into one line and measures each bank from the mapped river-area outline, storing `river.pts` as `[x, y, width to east bank, width to west bank]`. In the game (`src/world/riverpath.js`, `src/world/river.js`) the channel is cut into the terrain, the water surface sits just under the lower bank and never runs uphill, and the water itself is a ribbon whose shader races foam, chop and swirls downstream, breaks white round rocks in the rapids and rims the banks with ice. The river is too fast to wade: you're held at the water's edge, though the two jetties are safe to walk out on. Its roar and the babble over the stones grow as you get near (`audio.js`). Fishers sit on the bank and at the ends of the jetties, rowboats run down with the current or pull upstream, one is anchored with two people fishing, and empty boats are tied up at the jetties (`src/life/boats.js`). Walkers, some with dogs, stroll the River Walk and back, past benches facing the water, waymarks and the footbridges over the side streams.
