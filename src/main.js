@@ -7,6 +7,7 @@ import { Atmosphere } from './world/atmosphere.js';
 import { FogWall } from './world/fogwall.js';
 import { makeMaterials } from './world/textures.js';
 import { freeAfterUpload } from './world/memory.js';
+import { installLights } from './world/lights.js';
 import { cullDetails } from './world/details.js';
 import { shadowInView, viewFrustum } from './world/viewcull.js';
 import { Village } from './world/houses.js';
@@ -54,6 +55,7 @@ const step = async (frac, msg) => {
 const TOUCH = isTouchDevice();
 const CULL = TOUCH ? 320 : 460; // metres before buildings and trees are hidden
 
+installLights();
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, TOUCH ? 1.25 : 1.75));
@@ -513,7 +515,12 @@ async function init() {
   let cullR = CULL;
   const shadowFocus = new THREE.Vector3();
   const frustum = new THREE.Frustum(), sunward = new THREE.Vector3();
+  let lastFrame = 0;
   const loop = () => {
+    // Behind the title and pause screens, a gentle pace is plenty and lets the computer rest.
+    const now = performance.now(), resting = (!started || controls.paused) && !window.riverwood?.freeCam;
+    if (resting && now - lastFrame < 60) { requestAnimationFrame(loop); return; }
+    lastFrame = now;
     timer.update();
     const dt = Math.min(timer.getDelta(), 0.05);
     clock += dt;
@@ -611,8 +618,6 @@ async function init() {
     requestAnimationFrame(loop);
   };
   loop();
-  // With the village on screen, ready the cheaper shaders for when few fires are near.
-  effects.prepareLights(renderer, scene, camera).catch((e) => console.warn('light shaders', e));
 
   // Handy for debugging in the console.
   window.riverwood = { streetSigns, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
