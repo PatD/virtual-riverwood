@@ -131,11 +131,15 @@ export function humanParts() {
     { name: 'bow', parent: 'handL', pivot: [0, -0.04, 0.02], geo: bowGeometry() },
     { name: 'quiver', parent: 'torso', pivot: [0.05, 0.3, -0.15], geo: quiverGeometry() },
     { name: 'rod', parent: 'handR', pivot: [0, -0.05, 0.02], geo: rodGeometry() },
+    { name: 'shovel', parent: 'handR', pivot: [0, -0.05, 0], geo: shovelGeometry() },
+    { name: 'broom', parent: 'handR', pivot: [0, -0.05, 0], geo: broomGeometry() },
+    { name: 'bundle', parent: 'torso', pivot: [0, 0.22, 0.26], geo: bundleGeometry() },
+    { name: 'snowball', parent: 'handR', pivot: [0, -0.08, 0], geo: pivotBall(0.06, 0.06, 0.06, 0, 0, 0, Math.PI, 8) },
   ];
 }
 
 /** Which equipment parts a role shows; everything else in EQUIPMENT stays hidden. */
-export const EQUIPMENT = ['helm', 'sword', 'shield', 'bow', 'quiver', 'rod'];
+export const EQUIPMENT = ['helm', 'sword', 'shield', 'bow', 'quiver', 'rod', 'shovel', 'broom', 'bundle', 'snowball'];
 
 function torsoGeometry() {
   // Broad at the shoulders, narrower at the waist, rounded over the top.
@@ -228,6 +232,34 @@ function skirtGeometry() {
   const g = new THREE.CylinderGeometry(0.21, 0.32, 0.7, 8, 1, true);
   g.translate(0, -0.35, 0);
   return g;
+}
+
+function shovelGeometry() {
+  // A wooden snow shovel: long handle down from the fist, broad flat blade.
+  const handle = new THREE.BoxGeometry(0.04, 1.1, 0.04);
+  handle.translate(0, -0.35, 0);
+  const blade = new THREE.BoxGeometry(0.34, 0.32, 0.03);
+  blade.translate(0, -1.02, 0.03);
+  return mergeSimple([handle, blade]);
+}
+
+function broomGeometry() {
+  const handle = new THREE.BoxGeometry(0.035, 1.05, 0.035);
+  handle.translate(0, -0.3, 0);
+  const twigs = pivotCyl(0.04, 0.12, 0.38, 0, -1.0, 0, { seg: 6 });
+  return mergeSimple([handle, twigs]);
+}
+
+function bundleGeometry() {
+  // An armful of split logs carried across the chest: two rows lying side to side.
+  const logs = [];
+  for (const [y, z] of [[0, 0], [0, 0.09], [0, 0.18], [0.085, 0.045], [0.085, 0.135]]) {
+    const l = pivotCyl(0.045, 0.045, 0.5, 0, 0, 0, { seg: 6 });
+    l.rotateZ(Math.PI / 2);
+    l.translate(0, y, z);
+    logs.push(l);
+  }
+  return mergeSimple(logs);
 }
 
 function axeGeometry() {

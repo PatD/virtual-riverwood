@@ -58,6 +58,12 @@ Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are p
 
 Villagers are built from rounded, smooth-shaded parts. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
 
+## Talking and the village day
+
+Press E (or tap Use) next to someone to talk. They greet you by the time of day, and they remember if you've spoken before. Pick a topic with the number keys (or tap it): how things are (they talk about the weather and the hour), what's around (directions to the nearest real businesses, and whether they're open), or what keeps them busy (their trade, or a shopkeeper's opening hours). E or Farewell ends the talk, and so does walking away (`src/life/dialogue.js`). People answer with short wordless voices synthesised on the fly, and some hum or say hello as you pass.
+
+Every business keeps realistic hours (`src/world/hours.js`). The bakery opens at 6 AM and the tavern stays open until 2 AM. A closed door tells you when it opens. Villagers run errands to open shops by day, and head to the fires or the tavern in the evening. Some come home with an armful of firewood. Neighbours shovel their paths in the morning and mid-afternoon, shopkeepers sweep their steps at opening and closing time, people warm their hands at the fires after dark, and children throw snowballs. Walkers keep to their own side when they pass each other, and people standing about turn to talk to whoever is beside them.
+
 ## Bumping into things
 
 People, horses, deer, goats, dogs and carriages are solid, and so are fences, benches, banner poles, hall porch posts and braziers. Walk into someone and they turn and say something about it. Villagers glance at you as you pass, people standing about turn to face you when you come close, and walkers step to the far side of the lane and slow down rather than walk through you. You climb door steps one at a time (anything up to 45 cm), steep banks slow you and cliffs stop you, and movement is swept in short substeps so running can't carry you through a thin rail (`src/world/collision.js`, `src/player.js`).

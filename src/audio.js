@@ -106,6 +106,43 @@ export class Soundscape {
     src.start(t); src.stop(t + 0.25);
   }
 
+  /**
+   * A short wordless vocal sound: a glottal buzz shaped by two vowel formants
+   * with a pitch contour. kind: 'greet' (two rising-falling syllables), 'hm'
+   * (closed-mouth hum), 'laugh' (three quick pulses), 'grunt' (short and low).
+   * voice: { female, kid, seed }. dist in metres fades it out by 25 m.
+   */
+  voice(kind, { female = false, kid = false, seed = 0 } = {}, dist = 2) {
+    if (!this.ctx || !this.enabled) return;
+    const level = Math.max(0, 1 - dist / 25);
+    if (level <= 0.02) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const f0 = (kid ? 270 : female ? 205 : 118) * (0.9 + ((seed * 7.3) % 1) * 0.2);
+    const sylls = { greet: [[0, 0.16, 1.0, 1.12], [0.2, 0.22, 1.08, 0.86]], hm: [[0, 0.32, 1.0, 0.9]], laugh: [[0, 0.09, 1.15, 1.1], [0.13, 0.09, 1.1, 1.05], [0.26, 0.12, 1.05, 0.95]], grunt: [[0, 0.14, 0.95, 0.8]] }[kind] || [[0, 0.2, 1, 1]];
+    const out = ctx.createGain();
+    out.gain.value = 0.16 * level;
+    out.connect(this.master);
+    // Vowel formants: 'a'/'e' for open sounds, a low lowpass for the hum.
+    const [F1, F2] = kind === 'hm' ? [300, 900] : kind === 'grunt' ? [500, 1100] : [700 + ((seed * 3.1) % 1) * 150, 1200 + ((seed * 5.7) % 1) * 600];
+    for (const [start, len, p0, p1] of sylls) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f0 * p0, t + start);
+      osc.frequency.linearRampToValueAtTime(f0 * p1, t + start + len);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + start);
+      g.gain.exponentialRampToValueAtTime(1, t + start + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + start + len);
+      const b1 = ctx.createBiquadFilter(); b1.type = 'bandpass'; b1.frequency.value = F1; b1.Q.value = 6;
+      const b2 = ctx.createBiquadFilter(); b2.type = 'bandpass'; b2.frequency.value = F2; b2.Q.value = 8;
+      const g2 = ctx.createGain(); g2.gain.value = 0.5;
+      osc.connect(g);
+      g.connect(b1).connect(out);
+      g.connect(b2).connect(g2).connect(out);
+      osc.start(t + start); osc.stop(t + start + len + 0.05);
+    }
+  }
+
   startMusic() {
     const ctx = this.ctx;
     const bus = ctx.createGain(); bus.gain.value = 0.05;

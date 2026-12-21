@@ -24,6 +24,8 @@ import { buildCobbles } from './world/cobbles.js';
 import { Interiors } from './world/interiors.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Soundscape } from './audio.js';
+import { TOPICS, opening, reply } from './life/dialogue.js';
+import { doorOpen, nextOpening, formatHour, hoursFor } from './world/hours.js';
 import { getWeather, describe } from './weather.js';
 import { registerSW } from 'virtual:pwa-register';
 
@@ -143,7 +145,7 @@ async function init() {
   player.onBump = (thing) => {
     if (bumpCool > 0) return;
     bumpCool = 4;
-    if (thing.kind === 'human' && thing.name) hud.say(thing.name, life.bump(thing));
+    if (thing.kind === 'human' && thing.name) { hud.say(thing.name, life.bump(thing)); sound.voice('grunt', voiceOf(thing), 1); }
     else if (thing.driver?.name) hud.say(thing.driver.name, ['Whoa there! Mind the wheels.', 'Out of the road, if you please!', 'Easy, easy. You will spook the horses.'][Math.floor(Math.random() * 3)]);
     else bumpCool = 1.5;
   };
@@ -220,24 +222,87 @@ async function init() {
     }, 'Back out into the snow', { dark: true }).then(() => { busy = false; });
   }
 
+  // ---- conversations ----
+  // Every business door, for answering "what's around here?"
+  const places = [];
+  for (const h of village.homes) {
+    if (!h.shops) continue;
+    const info = doors.info(h);
+    if (!places.some((p) => p.name === info.title)) places.push({ name: info.title, door: h.door, sections: info.sections });
+  }
+  let talk = null; // { a, indoors }
+  const voiceOf = (a) => ({ female: a.female, kid: a.role === 'kid', seed: a.seed });
+  // A passing "hm" or a greeting from some of the people who look your way.
+  life.onNotice = (a, d) => { if (!talk && Math.random() < 0.35) sound.voice(Math.random() < 0.6 ? 'hm' : 'greet', voiceOf(a), d); };
+  function talkContext(a, indoors) {
+    const hour = atmosphere.hour;
+    const at = indoors ? inside.home.door : [a.pos.x, -a.pos.z];
+    const near = places.map((p) => {
+      const dx = p.door[0] - at[0], dy = p.door[1] - at[1];
+      return { name: p.name, dx, dy, dist: Math.hypot(dx, dy), open: doorOpen(p.sections, hour), opens: formatHour(nextOpening(p.sections, hour) ?? 9) };
+    }).sort((p, q) => p.dist - q.dist);
+    let shop = null;
+    if (indoors && inside.info.shop) {
+      const [o, c] = hoursFor(inside.info.sections?.[0]?.theme);
+      shop = { title: inside.info.title, hours: `${formatHour(o)} to ${formatHour(c)}`, closesSoon: ((c - hour + 24) % 24) < 1 };
+    }
+    return { hour, weather: atmosphere.weather, places: near, shop };
+  }
+  function showTalk(text) {
+    const a = talk.a;
+    hud.openDialog(a.name, talk.indoors ? interiors.roleLabel(a) : life.roleLabel(a), text, TOPICS.map((t) => t.label), chooseTopic);
+  }
+  function startTalk(a, indoors) {
+    talk = { a, indoors };
+    const text = opening(a, talkContext(a, indoors));
+    a.met = (a.met || 0) + 1;
+    a.listening = 60;
+    showTalk(text);
+    sound.voice('greet', voiceOf(a), 2);
+  }
+  function chooseTopic(i) {
+    if (!talk || !TOPICS[i]) return;
+    const t = TOPICS[i], a = talk.a;
+    const text = reply(a, t.id, talkContext(a, talk.indoors));
+    a.listening = 60;
+    if (t.id === 'bye') { endTalk(); hud.say(a.name, text); sound.voice('hm', voiceOf(a), 2); return; }
+    showTalk(text);
+    sound.voice(Math.random() < 0.2 ? 'laugh' : 'hm', voiceOf(a), 2);
+  }
+  function endTalk() {
+    if (!talk) return;
+    talk.a.listening = 1.5;
+    talk = null;
+    hud.closeDialog();
+  }
+
   /** E on a keyboard, or the Use button on a touch screen. */
   function interact() {
     if (busy) return;
+    if (talk) { chooseTopic(TOPICS.length - 1); return; }
     if (inside) {
       if (interiors.nearDoor(player.pos, player.forward)) { goOutside(); return; }
       const a = interiors.talkTarget(camera.position, player.forward);
-      if (a) hud.say(a.name, interiors.greet(a));
+      if (a) startTalk(a, true);
       return;
     }
     if (nearStone()) { controls.openMap(); return; }
     const a = life.talkTarget(camera.position, player.forward);
-    if (a) { hud.say(a.name, life.greet(a)); return; }
+    if (a) { startTalk(a, false); return; }
     const door = doorAhead();
-    if (door) goInside(door);
+    if (door) {
+      const info = doors.info(door);
+      if (info.shop && !doorOpen(info.sections, atmosphere.hour)) {
+        hud.flash(`${info.title} is closed. It opens at ${formatHour(nextOpening(info.sections, atmosphere.hour))}.`, 3);
+        return;
+      }
+      goInside(door);
+    }
   }
 
   /** What E would do right now, shown as the prompt (and the touch Use button). */
   function updatePrompt() {
+    if (talk) return hud.setPrompt(null);
     if (inside) {
       if (interiors.nearDoor(player.pos, player.forward)) return hud.setPrompt(inside.info.title, 'Door', 'Leave');
       const a = interiors.talkTarget(camera.position, player.forward);
@@ -248,7 +313,11 @@ async function init() {
     const a = life.talkTarget(camera.position, player.forward);
     if (a) return hud.setPrompt(a.name, life.roleLabel(a), 'Greet');
     const door = doorAhead();
-    if (door) { const info = doors.info(door); return hud.setPrompt(info.title, info.subtitle, 'Enter'); }
+    if (door) {
+      const info = doors.info(door);
+      if (info.shop && !doorOpen(info.sections, atmosphere.hour)) return hud.setPrompt(info.title, `Closed until ${formatHour(nextOpening(info.sections, atmosphere.hour))}`, 'Knock');
+      return hud.setPrompt(info.title, info.subtitle, 'Enter');
+    }
     hud.setPrompt(null);
   }
 
@@ -262,6 +331,8 @@ async function init() {
     },
     actions: {
       KeyE: interact,
+      Digit1: () => chooseTopic(0), Digit2: () => chooseTopic(1), Digit3: () => chooseTopic(2), Digit4: () => chooseTopic(3),
+      Numpad1: () => chooseTopic(0), Numpad2: () => chooseTopic(1), Numpad3: () => chooseTopic(2), Numpad4: () => chooseTopic(3),
       KeyT() {
         atmosphere.hour = (atmosphere.hour + 1) % 24;
         hud.flash('You wait for an hour to pass.', 2);
@@ -309,12 +380,17 @@ async function init() {
       if (!window.riverwood?.freeCam && !hud.mapOpen) player.update(dt);
       wallToast -= dt;
       bumpCool -= dt;
+      if (talk) {
+        const d = talk.a.pos.distanceTo(camera.position);
+        if (d > 5.5 || (talk.indoors !== !!inside)) endTalk();
+      }
     }
     if (inside) {
       interiors.update(dt, clock, camera.position);
       // The village carries on outside, measured from the door you came in by.
       const doorPos = new THREE.Vector3(inside.home.door[0], 0, -inside.home.door[1]);
       carriages.update(dt, doorPos);
+      life.hour = atmosphere.hour;
       life.update(dt, doorPos, atmosphere.darkness);
     } else {
       const near = Math.max(0, 1 - player.wallDist / 45);
@@ -323,6 +399,7 @@ async function init() {
       fogwall.update(dt, scene.fog.color);
       effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
       carriages.update(dt, camera.position);
+      life.hour = atmosphere.hour;
       life.update(dt, camera.position, atmosphere.darkness);
     }
     if (started) {

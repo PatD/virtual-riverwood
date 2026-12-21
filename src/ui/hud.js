@@ -31,6 +31,10 @@ export class HUD {
     this.onTravel = () => {};
     this.mapOpen = false;
     this.hover = -1;
+    this.dialog = document.createElement('div');
+    this.dialog.id = 'dialog';
+    this.root.append(this.dialog);
+    this.dialogOpen = false;
     this.buildCompass();
     this.buildMinimapSheet();
     this.bindMap();
@@ -153,6 +157,38 @@ export class HUD {
     this.speech.append(b, document.createTextNode(`“${text}”`));
     this.speech.classList.add('show');
     this.speechTimer = 5.5;
+  }
+
+  /**
+   * A conversation: who is speaking, what they said, and the topics you can
+   * pick (number keys, or tap on a touch screen). onPick(i) gets the choice.
+   */
+  openDialog(name, role, text, options, onPick) {
+    this.speech.classList.remove('show');
+    this.dialog.innerHTML = '';
+    const who = document.createElement('b');
+    who.textContent = name;
+    const sub = Object.assign(document.createElement('span'), { className: 'role', textContent: role });
+    const line = Object.assign(document.createElement('p'), { textContent: `“${text}”` });
+    const list = document.createElement('ol');
+    options.forEach((label, i) => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (!this.touch) btn.append(Object.assign(document.createElement('kbd'), { textContent: String(i + 1) }));
+      btn.append(label);
+      btn.addEventListener('click', (e) => { e.stopPropagation(); onPick(i); });
+      li.append(btn);
+      list.append(li);
+    });
+    this.dialog.append(who, sub, line, list);
+    this.dialog.classList.add('show');
+    this.dialogOpen = true;
+  }
+
+  closeDialog() {
+    this.dialog.classList.remove('show');
+    this.dialogOpen = false;
   }
 
   flash(text, secs = 3) {
