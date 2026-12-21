@@ -43,8 +43,11 @@ export class Interiors {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#120d0a');
     this.scene.fog = new THREE.Fog('#1a120c', 14, 46);
-    this.scene.add(new THREE.HemisphereLight('#ffe2bf', '#4a3628', 1.7));
-    this.ambient = new THREE.AmbientLight('#8a6a52', 0.9);
+    this.hemi = new THREE.HemisphereLight('#ffe2bf', '#4a3628', 1.2);
+    this.scene.add(this.hemi);
+    this.ambient = new THREE.AmbientLight('#8a6a52', 0.6);
+    this.shadows = true; // the hearth casts shadows; main turns this off on phones
+    this.materials.window = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true });
     this.scene.add(this.ambient);
     this.crowd = new Crowd(this.scene, humanParts(), 24, { smooth: true, shadows: false });
     this.room = null;
@@ -62,8 +65,12 @@ export class Interiors {
     const shop = !!info;
     const sections = info?.sections || [{ theme: 'home', name: '' }];
     const long = Math.max(b.w, b.d), short = Math.min(b.w, b.d);
-    const W = THREE.MathUtils.clamp(long, shop ? 8 + sections.length * 3 : 7, shop ? Math.min(34, 8 + sections.length * 7) : 15);
-    const D = THREE.MathUtils.clamp(short, shop ? 9 : 6, shop ? Math.min(16, 8 + sections.length * 2) : 11);
+    let W = THREE.MathUtils.clamp(long, shop ? 8 + sections.length * 3 : 7, shop ? Math.min(34, 8 + sections.length * 7) : 15);
+    let D = THREE.MathUtils.clamp(short, shop ? 9 : 6, shop ? Math.min(16, 8 + sections.length * 2) : 11);
+    // A home's room is its real main block, seen from its real front door,
+    // with windows where the outside has them.
+    const plan = !shop && home.room ? roomPlan(home.room) : null;
+    if (plan) { W = plan.W; D = plan.D; }
     const H = shop || W > 12 ? 4.4 : 3.3;
     const kit = new MeshKit();
     const root = new THREE.Matrix4();
@@ -71,7 +78,8 @@ export class Interiors {
     const lights = [];
     const people = [];
     const solid = (x, z, w, d) => boxes.push({ x, z, hx: w / 2, hz: d / 2, yaw: 0 });
-    const ctx = { kit, root, rand, solid, lights, people, H, W, D };
+    const doorX = plan ? plan.doorX : 0;
+    const ctx = { kit, root, rand, solid, lights, people, H, W, D, doorX, plan, shop };
 
     this.shell(ctx);
     if (shop) {
@@ -91,22 +99,45 @@ export class Interiors {
         ctx.signs = ctx.signs || [];
         ctx.signs.push({ x: (x0 + x1) / 2, name: s.name, theme: s.theme });
       });
+      // Big shops keep a storeroom behind a back partition.
+      if (D >= 11 && sections.length === 1) storeroom(ctx);
     } else {
-      FURNISH.home(ctx, { x0: -W / 2, x1: W / 2, z0: -D / 2, z1: D / 2 - 1.6 });
+      // Homes: a bedroom at the end away from the door, if there's room for one.
+      let main = { x0: -W / 2, x1: W / 2, z0: -D / 2, z1: D / 2 - 1.6 };
+      if (W >= 9) {
+        const bw = THREE.MathUtils.clamp(W * 0.32, 3.2, 4.6);
+        const left = doorX > 0; // bedroom on the side away from the door
+        const xp = left ? -W / 2 + bw : W / 2 - bw;
+        partition(ctx, xp, -D / 2 + 1.6);
+        FURNISH.bedroom(ctx, left ? { x0: -W / 2, x1: xp - 0.1, z0: -D / 2, z1: D / 2 } : { x0: xp + 0.1, x1: W / 2, z0: -D / 2, z1: D / 2 });
+        main = left ? { ...main, x0: xp + 0.1 } : { ...main, x1: xp - 0.1 };
+      }
+      FURNISH.home(ctx, main);
+      if ((plan?.levels || 1) >= 2) stairs(ctx, main);
+      clutter(ctx, main);
     }
+    // Light through the windows: daylight by day, dark panes at night (see update).
+    for (const wdw of plan?.windows || defaultWindows(W, D)) windowOpening(ctx, wdw);
 
-    const group = kit.build(this.materials, { castShadow: false, receiveShadow: false });
+    const group = kit.build(this.materials, { castShadow: this.shadows, receiveShadow: this.shadows });
     for (const s of ctx.signs || []) group.add(sign(s.name, s.x, Math.min(H - 0.7, 3.1), -D / 2 + 0.18));
-    this.lightObjs = [...lights.filter((l) => l.fire || l.lantern), ...lights.filter((l) => !l.fire && !l.lantern)].slice(0, 7).map((l) => {
-      const p = new THREE.PointLight(l.color || '#ffae5c', (l.power || 30) * 3.2, 22, 1.5);
+    const ordered = [...lights.filter((l) => l.fire), ...lights.filter((l) => l.lantern), ...lights.filter((l) => !l.fire && !l.lantern)].slice(0, 7);
+    this.lightObjs = ordered.map((l, i) => {
+      const p = new THREE.PointLight(l.color || '#ffae5c', (l.power || 30) * 3.2, 22, 1.6);
       p.position.copy(l.pos);
+      // The main fire throws real shadows (furniture, people) across the room.
+      if (i === 0 && l.fire && this.shadows) { p.castShadow = true; p.shadow.mapSize.set(512, 512); p.shadow.bias = -0.002; p.shadow.normalBias = 0.05; p.shadow.radius = 4; p.shadow.camera.near = 0.2; }
       group.add(p);
-      return { light: p, base: p.intensity, seed: rand() * 10 };
+      return { light: p, base: p.intensity, seed: rand() * 10, fire: !!l.fire };
     });
-    // A cool daylight spill from the windows so rooms without a hearth still read.
-    const win = new THREE.PointLight('#bcd0e6', 30, 16, 1.4);
-    win.position.set(0, H - 0.6, D / 2 - 1.5);
-    group.add(win);
+    // Cool daylight spilling in at each window wall; scaled by the hour in update().
+    this.daylights = [];
+    for (const wdw of (plan?.windows || defaultWindows(W, D)).slice(0, 4)) {
+      const p = new THREE.PointLight('#c4d4e8', 26, 9, 1.6);
+      p.position.set(wdw.x * 0.8, H * 0.6, wdw.z * 0.8);
+      group.add(p);
+      this.daylights.push(p);
+    }
     this.scene.add(group);
 
     // Household or shopkeepers
@@ -121,10 +152,10 @@ export class Interiors {
     });
 
     const collision = new Collision(boxes, []);
-    this.room = { group, W, D, H, door: [0, D / 2 - 0.4], hearths: lights.filter((l) => l.fire).map((l) => l.pos), title: info?.title, home };
+    this.room = { group, W, D, H, door: [doorX, D / 2 - 0.4], hearths: lights.filter((l) => l.fire).map((l) => l.pos), title: info?.title, home };
     return {
       space: { groundAt: () => 0, collision, fogWall: false },
-      spawn: [0, -(D / 2 - 1.8)],
+      spawn: [doorX, -(D / 2 - 1.8)],
       facing: 0,
     };
   }
@@ -175,9 +206,19 @@ export class Interiors {
     return d;
   }
 
-  update(dt, t, cam) {
+  update(dt, t, cam, hour = 12) {
     if (!this.room) return;
-    for (const l of this.lightObjs) l.light.intensity = l.base * (0.85 + Math.sin(t * 9 + l.seed) * 0.06 + Math.sin(t * 23 + l.seed * 3) * 0.05);
+    // Fires flicker; lanterns barely do.
+    for (const l of this.lightObjs) {
+      const k = l.fire ? 0.82 + Math.sin(t * 9 + l.seed) * 0.08 + Math.sin(t * 23 + l.seed * 3) * 0.06 + Math.sin(t * 2.3 + l.seed) * 0.04 : 0.97 + Math.sin(t * 5 + l.seed) * 0.02;
+      l.light.intensity = l.base * k;
+    }
+    // Daylight through the windows: bright at midday, gone at night.
+    const day = THREE.MathUtils.clamp(Math.sin(((hour - 6.5) / 11) * Math.PI), 0, 1);
+    for (const p of this.daylights || []) p.intensity = 26 * day;
+    this.materials.window.color.setRGB(0.12 + 0.95 * day, 0.14 + 0.95 * day, 0.2 + 0.9 * day);
+    this.ambient.intensity = 0.55 + 0.35 * day;
+    this.hemi.intensity = 1.0 + 0.6 * day;
     for (const a of this.agents) {
       if (a.listening > 0) {
         a.listening -= dt;
@@ -192,7 +233,7 @@ export class Interiors {
   }
 
   // ------------------------------------------------------------ the room
-  shell({ kit, root, solid, W, D, H, rand }) {
+  shell({ kit, root, solid, W, D, H, rand, doorX = 0 }) {
     // Floor boards, log walls, beams and posts. The door is in the +Z wall.
     kit.box('plank', W, 0.1, D, M(root, 0, -0.05, 0), '#7a6048', { skipBottom: true });
     const wall = (x, z, w, d) => { kit.box('wood', w, H, d, M(root, x, H / 2, z), '#8a6c50'); solid(x, z, w, d); };
@@ -200,27 +241,21 @@ export class Interiors {
     wall(-W / 2 - 0.15, 0, 0.3, D);
     wall(W / 2 + 0.15, 0, 0.3, D);
     const gap = 1.4;
-    wall(-(W / 4 + gap / 4), D / 2 + 0.15, W / 2 - gap / 2, 0.3);
-    wall(W / 4 + gap / 4, D / 2 + 0.15, W / 2 - gap / 2, 0.3);
+    const lw = doorX - gap / 2 + W / 2, rw = W / 2 - doorX - gap / 2;
+    if (lw > 0.05) wall(-W / 2 + lw / 2, D / 2 + 0.15, lw, 0.3);
+    if (rw > 0.05) wall(W / 2 - rw / 2, D / 2 + 0.15, rw, 0.3);
     // The door itself, shut behind you, with iron straps and a ring.
-    kit.box('plank', gap, 2.3, 0.1, M(root, 0, 1.15, D / 2 + 0.1), '#6a4e38');
-    for (const y of [0.5, 1.7]) kit.box('iron', gap - 0.1, 0.07, 0.03, M(root, 0, y, D / 2 + 0.04), '#2e2e2e');
-    kit.cylinder('iron', 0.08, 0.08, 0.02, 8, M(root, 0.45, 1.1, D / 2 + 0.03, 0, Math.PI / 2), '#2e2e2e', { caps: false });
-    kit.box('wood', gap + 0.4, H - 2.3, 0.32, M(root, 0, 2.3 + (H - 2.3) / 2, D / 2 + 0.15), '#7e6248');
-    solid(0, D / 2 + 0.3, gap, 0.2);
+    kit.box('plank', gap, 2.3, 0.1, M(root, doorX, 1.15, D / 2 + 0.1), '#6a4e38');
+    for (const y of [0.5, 1.7]) kit.box('iron', gap - 0.1, 0.07, 0.03, M(root, doorX, y, D / 2 + 0.04), '#2e2e2e');
+    kit.cylinder('iron', 0.08, 0.08, 0.02, 8, M(root, doorX + 0.45, 1.1, D / 2 + 0.03, 0, Math.PI / 2), '#2e2e2e', { caps: false });
+    kit.box('wood', gap + 0.4, H - 2.3, 0.32, M(root, doorX, 2.3 + (H - 2.3) / 2, D / 2 + 0.15), '#7e6248');
+    solid(doorX, D / 2 + 0.3, gap, 0.2);
+    // A darker, worn track in the boards from the door into the room.
+    kit.box('plain', 1.1, 0.012, D * 0.55, M(root, doorX * 0.8, 0.006, D / 2 - D * 0.28), '#5a4434');
     // Ceiling and beams
     kit.box('plank', W + 0.6, 0.12, D + 0.6, M(root, 0, H + 0.06, 0), '#5a4636');
     for (let x = -W / 2 + 1.5; x < W / 2; x += 2.4) kit.box('wood', 0.26, 0.3, D, M(root, x, H - 0.15, 0), DARK);
     kit.box('wood', W, 0.34, 0.34, M(root, 0, H - 0.3, 0), '#4e3c2e');
-    // Windows: small shuttered openings glowing with snow-light.
-    for (let x = -W / 2 + 2.5; x < W / 2 - 1.5; x += 4.5) {
-      if (Math.abs(x) < 1.8) continue;
-      kit.box('glow', 0.8, 0.6, 0.04, M(root, x, H * 0.55, D / 2 - 0.01), '#cfdcea');
-      kit.box('plank', 0.95, 0.08, 0.12, M(root, x, H * 0.55 - 0.34, D / 2 - 0.04), WOOD);
-    }
-    for (let z = -D / 2 + 2.5; z < D / 2 - 2; z += 4) {
-      for (const s of [-1, 1]) kit.box('glow', 0.04, 0.6, 0.8, M(root, s * (W / 2 - 0.01), H * 0.55, z), '#cfdcea');
-    }
     // Posts down the middle of long rooms
     if (D > 8) for (let x = -W / 2 + 4; x < W / 2 - 3; x += 6) { kit.box('wood', 0.34, H, 0.34, M(root, x, H / 2, -0.6), DARK); solid(x, -0.6, 0.4, 0.4); }
     // Rugs on the floor
@@ -326,14 +361,166 @@ function barrels(ctx, x, z, n = 3) {
   ctx.solid(x + 0.35, z + 0.35 * Math.floor((n - 1) / 2), 1.4, 0.7 * Math.ceil(n / 2) + 0.2);
 }
 
+// ------------------------------------------------------------ room plan
+/**
+ * Map a home's main block (from the village) into room coordinates: the front
+ * door's wall is +Z, x runs along it. Windows become {x, z, wall} on the
+ * matching inside walls. Pure, so it can be tested.
+ */
+export function roomPlan(room) {
+  const { w, d, door } = room;
+  const onZ = Math.abs(door.z) / (d / 2) >= Math.abs(door.x) / (w / 2);
+  const ez = onZ ? [0, Math.sign(door.z) || 1] : [Math.sign(door.x) || 1, 0];
+  const ex = [ez[1], -ez[0]];
+  const spanX = Math.abs(ex[0]) * w + Math.abs(ex[1]) * d, spanZ = Math.abs(ez[0]) * w + Math.abs(ez[1]) * d;
+  const W = THREE.MathUtils.clamp(spanX - 0.5, 5.5, 20), D = THREE.MathUtils.clamp(spanZ - 0.5, 5, 14);
+  const toRoom = (p) => [p.x * ex[0] + p.z * ex[1], p.x * ez[0] + p.z * ez[1]];
+  const [dx] = toRoom(door);
+  const doorX = THREE.MathUtils.clamp(dx, -W / 2 + 1.1, W / 2 - 1.1);
+  const windows = [];
+  for (const p of room.windows || []) {
+    const [x, z] = toRoom(p);
+    if (Math.abs(z) > spanZ / 2 - 0.3) {
+      const wx = THREE.MathUtils.clamp(x, -W / 2 + 0.7, W / 2 - 0.7);
+      if (z > 0 && Math.abs(wx - doorX) < 1.3) continue; // that window is beside the door outside; keep the doorway clear
+      windows.push({ x: wx, z: Math.sign(z) * D / 2, wall: z > 0 ? 'front' : 'back' });
+    } else windows.push({ x: Math.sign(x) * W / 2, z: THREE.MathUtils.clamp(z, -D / 2 + 0.7, D / 2 - 0.7), wall: x > 0 ? 'right' : 'left' });
+  }
+  // Big buildings squeeze many outside windows onto one room wall: keep them at least 1.6 m apart.
+  const kept = [];
+  for (const w of windows) {
+    if (!kept.some((k) => k.wall === w.wall && Math.hypot(k.x - w.x, k.z - w.z) < 1.6)) kept.push(w);
+  }
+  return { W, D, doorX, windows: kept, levels: room.levels || 1 };
+}
+
+/** Shops (and homes from before plans existed): windows evenly along the side and front walls. */
+function defaultWindows(W, D) {
+  const out = [];
+  for (let x = -W / 2 + 2.5; x < W / 2 - 1.5; x += 4.5) if (Math.abs(x) >= 1.8) out.push({ x, z: D / 2, wall: 'front' });
+  for (let z = -D / 2 + 2.5; z < D / 2 - 2; z += 4) for (const s of [-1, 1]) out.push({ x: s * W / 2, z, wall: s > 0 ? 'right' : 'left' });
+  return out;
+}
+
+/** A window set into the log wall: deep reveal, sill and a pane lit by the sky. */
+function windowOpening(ctx, { x, z, wall }) {
+  const { kit, root, H } = ctx;
+  const yaw = { front: Math.PI, back: 0, left: Math.PI / 2, right: -Math.PI / 2 }[wall];
+  const f = M(root, x, H * 0.55, z, yaw); // +Z of f points into the room
+  kit.box('window', 0.8, 0.65, 0.04, M(f, 0, 0, -0.02), '#dfe8f2');
+  for (const s of [-1, 1]) kit.box('wood', 0.1, 0.8, 0.3, M(f, s * 0.45, 0, 0.1), DARK);
+  kit.box('wood', 1.0, 0.1, 0.3, M(f, 0, 0.38, 0.1), DARK);
+  kit.box('plank', 1.0, 0.07, 0.36, M(f, 0, -0.38, 0.14), WOOD);
+  kit.box('wood', 0.05, 0.65, 0.05, M(f, 0, 0, 0.0), DARK);
+  // Something on most sills: a candle, a jar or a little carving
+  if (ctx.rand() < 0.6) kit.cylinder('plain', 0.05, 0.06, 0.12 + ctx.rand() * 0.1, 6, M(f, (ctx.rand() - 0.5) * 0.5, -0.34, 0.16), GOODS[Math.floor(ctx.rand() * GOODS.length)]);
+}
+
+/** An inner log wall across the room at x, with a doorway centred on doorZ. */
+function partition(ctx, x, doorZ) {
+  const { kit, root, solid, D, H } = ctx;
+  const gap = 1.1;
+  const a0 = -D / 2, a1 = doorZ - gap / 2, b0 = doorZ + gap / 2, b1 = D / 2;
+  for (const [z0, z1] of [[a0, a1], [b0, b1]]) {
+    if (z1 - z0 < 0.05) continue;
+    kit.box('wood', 0.22, H, z1 - z0, M(root, x, H / 2, (z0 + z1) / 2), '#86684c');
+    solid(x, (z0 + z1) / 2, 0.24, z1 - z0);
+  }
+  kit.box('wood', 0.26, H - 2.15, gap + 0.3, M(root, x, 2.15 + (H - 2.15) / 2, doorZ), '#6e5440');
+  for (const s of [-1, 1]) kit.box('wood', 0.28, 2.2, 0.14, M(root, x, 1.1, doorZ + s * (gap / 2 + 0.07)), DARK);
+}
+
+/** A steep stair against the back wall up to a hatch in the ceiling (the upper floor). */
+function stairs(ctx, r) {
+  const { kit, root, solid, H } = ctx;
+  const n = Math.ceil(H / 0.24), run = 0.26, x0 = r.x1 - 0.6 - n * run, z = r.z0 + 0.55;
+  if (x0 < r.x0 + 1) return;
+  for (let i = 0; i < n; i++) kit.box('plank', run + 0.04, 0.06, 0.9, M(root, x0 + i * run, (i + 1) * 0.24 - 0.03, z), '#9a7c5c');
+  for (const s of [0, 1]) kit.box('wood', n * run + 0.3, 0.1, 0.06, M(root, x0 + (n * run) / 2, H / 2, z + (s ? 0.47 : -0.47), 0, 0, -Math.atan2(H, n * run)), DARK);
+  kit.box('plain', 1.0, 0.02, 1.0, M(root, r.x1 - 1.0, H - 0.01, z), '#120d0a');
+  solid(x0 + (n * run) / 2, z, n * run + 0.2, 1.0);
+}
+
+/** The lived-in mess: furs on the walls, tools on hooks, food out, firewood, soot. */
+function clutter(ctx, r) {
+  const { kit, root, rand, H, lights } = ctx;
+  // Pelts hung on the back wall
+  for (let i = 0; i < 2; i++) kit.box('cloth', 0.9, 1.1, 0.04, M(root, r.x0 + 1.2 + i * 1.3 + rand() * 0.3, 1.9, r.z0 + 0.04, 0, 0, (rand() - 0.5) * 0.2), ['#7a5a3c', '#5a4a3a', '#a08868'][Math.floor(rand() * 3)]);
+  // Tools on hooks by the door: an axe, a shovel, a coil of rope
+  const tx = r.x1 - 0.25;
+  kit.box('plank', 0.08, 1.0, 0.05, M(root, tx, 1.2, r.z1 - 0.4, 0, 0, 0.15), '#6a5444');
+  kit.box('iron', 0.04, 0.16, 0.2, M(root, tx, 1.65, r.z1 - 0.32), '#8a8e94');
+  kit.box('plank', 0.06, 1.3, 0.05, M(root, tx, 0.75, r.z1 - 0.9, 0, 0, -0.1), '#7a6450');
+  kit.box('plank', 0.3, 0.3, 0.04, M(root, tx, 0.2, r.z1 - 0.95), '#7a6450');
+  kit.cylinder('thatch', 0.2, 0.2, 0.1, 10, M(root, tx - 0.02, 1.5, r.z1 - 1.4, 0, 0, Math.PI / 2), '#b49a6a');
+  // Food on the table: bread, cheese, a joint, apples
+  const cx = (r.x0 + r.x1) / 2;
+  for (let i = 0; i < 4; i++) kit.cylinder('plain', 0.05 + rand() * 0.05, 0.06, 0.05 + rand() * 0.06, 7, M(root, r.x1 - 1.9 + (rand() - 0.5) * 0.4, 0.82, (r.z0 + r.z1) / 2 + 0.1 + (rand() - 0.5) * 1.2), ['#b07a3a', '#e0c070', '#8a3a2a', '#a03028'][i]);
+  // Firewood stacked by the hearth
+  for (let i = 0; i < 9; i++) kit.cylinder('wood', 0.07, 0.07, 0.6, 6, M(root, cx - 1.9 + (i % 3) * 0.15, 0.07 + Math.floor(i / 3) * 0.13, (r.z0 + r.z1) / 2 - 0.9, 0, Math.PI / 2, 0), '#6e5440');
+  ctx.solid(cx - 1.75, (r.z0 + r.z1) / 2 - 0.9, 0.6, 0.7);
+  // Soot on the ceiling above the hearth
+  kit.box('plain', 2.2, 0.01, 2.2, M(root, cx, H - 0.005, (r.z0 + r.z1) / 2 - 0.3), '#1a1410');
+  // A candle on a shelf bracket by the bed side
+  kit.cylinder('plain', 0.03, 0.03, 0.14, 6, M(root, r.x0 + 0.3, 1.25, (r.z0 + r.z1) / 2), '#efe6d0');
+  kit.box('glow', 0.025, 0.05, 0.025, M(root, r.x0 + 0.3, 1.43, (r.z0 + r.z1) / 2), '#ffc070');
+  lights.push({ pos: new THREE.Vector3(r.x0 + 0.5, 1.5, (r.z0 + r.z1) / 2), power: 5, color: '#ffbb70' });
+}
+
+/** A storeroom behind a partition across the back of a big shop. */
+function storeroom(ctx) {
+  const { kit, root, solid, W, D, H, rand } = ctx;
+  const z = -D / 2 + 2.6, gap = 1.2;
+  for (const [x0, x1] of [[-W / 2, -gap / 2 - 1.5], [gap / 2 - 1.5, W / 2]]) {
+    kit.box('plank', x1 - x0, H, 0.15, M(root, (x0 + x1) / 2, H / 2, z), '#7a6048');
+    solid((x0 + x1) / 2, z, x1 - x0, 0.2);
+  }
+  kit.box('plank', gap + 0.3, H - 2.2, 0.17, M(root, -1.5, 2.2 + (H - 2.2) / 2, z), '#6a5040');
+  for (let i = 0; i < Math.floor(W / 1.6); i++) {
+    const x = -W / 2 + 0.8 + i * 1.6;
+    if (Math.abs(x + 1.5) < 1.2) continue;
+    crate(kit, M(root, x, 0, -D / 2 + 0.7), rand);
+    if (rand() < 0.6) crate(kit, M(root, x, 0.62, -D / 2 + 0.7, rand()), rand);
+  }
+  solid(0, -D / 2 + 0.7, W, 0.9);
+  ctx.lights.push({ pos: new THREE.Vector3(0, H - 1, -D / 2 + 1.3), power: 6, color: '#ffc27a' });
+}
+
 // Each furnisher fills a section rect {x0, x1, z0 (back wall), z1 (front)}.
 const FURNISH = {
+  bedroom(ctx, r) {
+    const { kit, root, rand } = ctx;
+    const w = r.x1 - r.x0;
+    bed(ctx, r.x0 + 0.85, r.z0 + 1.25);
+    if (w > 3.4) bed(ctx, r.x1 - 0.85, r.z0 + 1.25);
+    // Chest, a stool with folded clothes, a rug, a basin, a candle
+    kit.box('plank', 1.0, 0.5, 0.55, M(root, (r.x0 + r.x1) / 2, 0.25, r.z0 + 0.4), '#6a4a30');
+    kit.box('iron', 1.02, 0.05, 0.57, M(root, (r.x0 + r.x1) / 2, 0.42, r.z0 + 0.4), '#3a3a3a');
+    ctx.solid((r.x0 + r.x1) / 2, r.z0 + 0.4, 1.0, 0.6);
+    kit.box('cloth', w - 0.8, 0.02, 1.6, M(root, (r.x0 + r.x1) / 2, 0.01, (r.z0 + r.z1) / 2 + 0.6), CLOTH[Math.floor(rand() * CLOTH.length)]);
+    stools(ctx, r.x1 - 0.5, r.z1 - 1.0);
+    kit.box('cloth', 0.35, 0.12, 0.3, M(root, r.x1 - 0.5, 0.53, r.z1 - 1.0), '#c8bca4');
+    kit.cylinder('plank', 0.25, 0.2, 0.15, 10, M(root, r.x0 + 0.5, 0.75, r.z1 - 0.6), '#8a6a4a');
+    kit.box('plank', 0.6, 0.75, 0.5, M(root, r.x0 + 0.5, 0.37, r.z1 - 0.6), DARK);
+    ctx.solid(r.x0 + 0.5, r.z1 - 0.6, 0.6, 0.5);
+    kit.cylinder('plain', 0.03, 0.03, 0.14, 6, M(root, (r.x0 + r.x1) / 2 + 0.3, 0.5, r.z0 + 0.4), '#efe6d0');
+    kit.box('glow', 0.025, 0.05, 0.025, M(root, (r.x0 + r.x1) / 2 + 0.3, 0.6, r.z0 + 0.4), '#ffc070');
+    ctx.lights.push({ pos: new THREE.Vector3((r.x0 + r.x1) / 2, 1.2, r.z0 + 0.9), power: 6, color: '#ffbb70' });
+    ctx.hasBedroom = true;
+  },
   home(ctx, r) {
     const { rand, W, D } = ctx;
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2 - 0.3;
     hearth(ctx, cx, cz);
-    bed(ctx, r.x0 + 1.0, r.z0 + 1.3);
-    if (W > 9) bed(ctx, r.x0 + 2.5, r.z0 + 1.3);
+    if (!ctx.hasBedroom) {
+      bed(ctx, r.x0 + 1.0, r.z0 + 1.3);
+      if (W > 9) bed(ctx, r.x0 + 2.5, r.z0 + 1.3);
+    } else {
+      // A kitchen corner where the beds would have been: worktop, pots, jars.
+      counter(ctx, r.x0 + 1.2, r.z0 + 0.5, 1.8, { goods: false });
+      for (let i = 0; i < 3; i++) ctx.kit.cylinder('iron', 0.13, 0.15, 0.18, 8, M(ctx.root, r.x0 + 0.6 + i * 0.5, 1.06, r.z0 + 0.5), '#3a3430');
+      shelf(ctx, r.x0 + 1.2, r.z0 + 0.25, 0, { item: 'jar', w: 1.8, h: 1.0 });
+    }
     table(ctx, r.x1 - 1.9, cz + 0.4, 1.8, 0.85, { rot: Math.PI / 2 });
     shelf(ctx, cx + 1.6, r.z0 + 0.3, 0, { item: rand() < 0.5 ? 'jar' : 'box' });
     barrels(ctx, r.x1 - 1.2, r.z0 + 0.6, 2);

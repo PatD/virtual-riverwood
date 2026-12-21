@@ -164,6 +164,18 @@ src/
 test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch)
 ```
 
+## Inside the buildings
+
+Every interior is built from the house you just walked into. The room takes the
+real main block's size as seen from the door, the door sits where it is on the
+facade, and each ground-floor window outside becomes a window on the matching
+inside wall (big buildings keep them at least 1.6 m apart). Wider homes get a
+bedroom behind a log partition and a kitchen corner by the hearth; homes the
+lidar measured as two storeys get a steep stair up to a ceiling hatch. Deep
+shops get a storeroom at the back. Daylight spills in at the windows and fades
+with the hour, the panes go dark at night, and the main fire casts real shadows
+(desktop only; phones skip indoor shadows to keep the frame rate).
+
 ## Art direction
 
 The look is an original Nordic-frontier style inspired by classic snowy fantasy villages: dark log walls on fieldstone footings, steep thatch and shingle roofs under heavy snow, crossed gable boards, smoking chimneys, fur-clad villagers, pines, mist and low winter sun. It doesn't use or recreate any game's assets, characters, names or locations.
