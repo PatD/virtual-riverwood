@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STEP_UP } from './world/collision.js';
 
 // First-person walker. On desktop: mouse look under pointer lock, WASD to
 // move, Shift to run, Space to jump. On touch screens the on-screen controls
@@ -12,6 +13,9 @@ export const RUN = 9.5;
 const JUMP_SPEED = 5.4; // m/s upward: about a 1.1 m hop
 const GRAVITY = 13.5;
 const WALL_KEEP = 5; // metres the player is held back from the fog wall
+const MAX_SUBSTEP = RADIUS * 0.6; // swept movement: never skip past a thin rail
+const STEEP = 0.75; // rise over run where banks start to slow you (about 37°)
+const CLIFF = 1.25; // rise over run you cannot walk up at all (about 51°)
 
 export class Player {
   constructor(camera, dom, world, collision) {
@@ -35,6 +39,8 @@ export class Player {
     this.onStep = () => {};
     this.onWall = () => {};
     this.onLand = () => {};
+    this.onBump = () => {}; // (thing) when you walk into a person, an animal or a cart
+    this.movers = null; // (p, r) => thing hit, pushes p out of moving bodies outdoors
     this.wallDist = Infinity;
     this._b = {};
 
@@ -83,6 +89,13 @@ export class Player {
     this.airborne = false;
   }
 
+  /** Ground under (X, Z): the terrain, or a step or platform you can stand on. */
+  floorAt(X, Z, feet = Infinity) {
+    const g = this.space.groundAt(X, Z);
+    const top = this.space.collision.floorAt ? this.space.collision.floorAt(X, Z, feet) : -Infinity;
+    return Math.max(g, top);
+  }
+
   placeAt(x, y, facing = 0) {
     this.pos.set(x, this.space.groundAt(x, -y) + EYE, -y);
     this.yaw = facing;
@@ -121,8 +134,34 @@ export class Player {
     // Smooth acceleration, a little slippery as befits snow; less grip in the air.
     this.vel.lerp(want, 1 - Math.exp(-dt * (this.airborne ? 2 : 8)));
 
-    const p = { x: this.pos.x + this.vel.x * dt, z: this.pos.z + this.vel.z * dt };
-    this.space.collision.resolve(p, RADIUS);
+    // Swept movement: move in short substeps, resolving each, so running or a
+    // long frame can't carry you through a fence rail or a thin wall.
+    const p = { x: this.pos.x, z: this.pos.z };
+    const total = Math.hypot(this.vel.x, this.vel.z) * dt;
+    const n = Math.min(12, Math.max(1, Math.ceil(total / MAX_SUBSTEP)));
+    const feet = this.pos.y - EYE;
+    let bumped = null;
+    for (let i = 0; i < n; i++) {
+      const sx = (this.vel.x * dt) / n, sz = (this.vel.z * dt) / n;
+      const len = Math.hypot(sx, sz);
+      let k = 1;
+      if (!this.airborne && len > 1e-5) {
+        // Slope limit: steep banks slow you, cliffs stop you. Platforms (steps) don't count.
+        const g0 = this.space.groundAt(p.x, p.z), g1 = this.space.groundAt(p.x + sx, p.z + sz);
+        const rise = (g1 - g0) / len;
+        if (rise > STEEP) k = Math.max(0, (CLIFF - rise) / (CLIFF - STEEP));
+      }
+      const ox = p.x, oz = p.z;
+      p.x += sx * k; p.z += sz * k;
+      this.space.collision.resolve(p, RADIUS);
+      if (this.space.fogWall && this.movers) bumped = this.movers(p, RADIUS) || bumped;
+      // A platform too tall to step onto blocks like a wall.
+      if (this.space.collision.floorAt && !this.airborne) {
+        const top = this.space.collision.floorAt(p.x, p.z);
+        if (top > feet + STEP_UP && top > this.space.groundAt(p.x, p.z) + STEP_UP) { p.x = ox; p.z = oz; }
+      }
+    }
+    if (bumped) this.onBump(bumped);
 
     if (this.space.fogWall) {
       // Fog wall: slide along it instead of passing through.
@@ -139,7 +178,7 @@ export class Player {
 
     const moved = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
     this.pos.x = p.x; this.pos.z = p.z;
-    const ground = this.space.groundAt(p.x, p.z) + EYE;
+    const ground = this.floorAt(p.x, p.z, feet) + EYE;
 
     // Head bob and footsteps (not while in the air)
     const sp = moved / Math.max(dt, 1e-4);

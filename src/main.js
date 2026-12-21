@@ -123,7 +123,7 @@ async function init() {
     $('weather-note').textContent = describe(w);
   });
   const fogwall = new FogWall(scene, world);
-  const collision = new Collision(village.colliders, village.circles);
+  const collision = new Collision(village.colliders, village.circles, village.platforms);
   const effects = new Effects(scene, village, materials);
 
   await step(0.88, 'Waking the villagers…');
@@ -137,6 +137,16 @@ async function init() {
   hud.touch = TOUCH;
   const sound = new Soundscape();
   player.onStep = (run) => sound.step(run);
+  // Walking into people, animals and carts: they push back, and people speak up.
+  player.movers = (p, r) => carriages.pushOut(p, r) || life.pushOut(p, r);
+  let bumpCool = 0;
+  player.onBump = (thing) => {
+    if (bumpCool > 0) return;
+    bumpCool = 4;
+    if (thing.kind === 'human' && thing.name) hud.say(thing.name, life.bump(thing));
+    else if (thing.driver?.name) hud.say(thing.driver.name, ['Whoa there! Mind the wheels.', 'Out of the road, if you please!', 'Easy, easy. You will spook the horses.'][Math.floor(Math.random() * 3)]);
+    else bumpCool = 1.5;
+  };
   let wallToast = 0;
   player.onWall = () => {
     if (wallToast <= 0) { hud.flash('The mist is too thick to go any further.'); wallToast = 8; }
@@ -298,6 +308,7 @@ async function init() {
       atmosphere.hour = (atmosphere.hour + dt / 120) % 24; // one hour every two minutes
       if (!window.riverwood?.freeCam && !hud.mapOpen) player.update(dt);
       wallToast -= dt;
+      bumpCool -= dt;
     }
     if (inside) {
       interiors.update(dt, clock, camera.position);
@@ -338,7 +349,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { world, village, life, carriages, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { world, village, collision, life, carriages, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

@@ -4,6 +4,7 @@ import { mulberry32 } from './data.js';
 import * as P from './props.js';
 import { themeFor } from './businesses.js';
 import { shopSign } from './signs.js';
+import { boxAlong } from './collision.js';
 
 // Turns every real Riverwood building footprint into a timber-and-stone house
 // with a steep snow-laden roof. Position, size, orientation and number of
@@ -39,6 +40,7 @@ export class Village {
     this.kits = new Map(); // chunk key -> MeshKit
     this.colliders = []; // {x, z, hx, hz, yaw} in scene coords (OBB)
     this.circles = []; // small round obstacles {x, z, r}
+    this.platforms = []; // walkable tops {x, z, hx, hz, yaw, top}: door steps
     this.chimneys = []; // smoke emitters (Vector3)
     this.lights = []; // lantern positions (Vector3)
     this.homes = []; // {door: [x, y] layout, inside: [x, y], building}
@@ -331,7 +333,9 @@ export class Village {
       const drop = -P.groundOffset(f, this.groundAt, 0, z) + y; // step top above the ground
       const last = drop < 0.3 || i === 7;
       const h = last ? Math.max(0.25, drop + 0.6) : 0.25;
-      kit.box('stone', dw + 0.8 + i * 0.1, h, 0.6, M(f, 0, y + 0.125 - h, z), '#9a958c');
+      const sm = M(f, 0, y - h / 2, z); // top at y, the rest sunk into the ground
+      kit.box('stone', dw + 0.8 + i * 0.1, h, 0.6, sm, '#9a958c');
+      this.platforms.push(platformOf(sm, (dw + 0.8 + i * 0.1) / 2, 0.3, h / 2));
       if (last) break;
     }
     // Little porch roof over the door
@@ -379,6 +383,7 @@ export class Village {
         // From the ground where it stands (set into it) up to the porch roof.
         const foot = P.groundOffset(root, this.groundAt, x, s * (d / 2 + 2.2)) - 0.5, top = wallTop - 0.6;
         kit.box('wood', 0.4, top - foot, 0.4, M(root, x, (top + foot) / 2, s * (d / 2 + 2.2)), '#5e4c3c');
+        this.circles.push(circleAt(M(root, x, 0, s * (d / 2 + 2.2)), 0.25));
       }
       const pr = M(root, 0, wallTop - 0.4, s * (d / 2 + 1.4), 0, s * 0.35);
       kit.box('shingle', w + 1.0, 0.18, 3.4, pr, '#6a5848');
@@ -398,6 +403,7 @@ export class Village {
       kit.cylinder('iron', 0.45, 0.25, 0.5, 8, M(m, 0, 0.9, 0), '#2e2e2e');
       kit.box('iron', 0.1, 1.4, 0.1, M(m, 0, 0.2, 0), '#2e2e2e');
       kit.box('glow', 0.6, 0.15, 0.6, M(m, 0, 1.4, 0), '#ff9a40');
+      this.circles.push(circleAt(m, 0.45));
       this.fires.push(new THREE.Vector3(0, 1.5, 0).applyMatrix4(m));
     }
   }
@@ -446,7 +452,7 @@ export class Village {
       // A garden fence behind the house
       const s = pickSide(), span = s.axis === 'z' ? w : d;
       const { m, lay } = sideFrame(s, 0, 5.5 + rand() * 2);
-      if (ok(lay)) P.fence(kit, m, span + 2, rand, this.groundAt);
+      if (ok(lay)) { P.fence(kit, m, span + 2, rand, this.groundAt); this.colliders.push(boxOf(m, span + 2)); }
     }
     if (rand() < 0.08) {
       const s = pickSide();
@@ -454,4 +460,23 @@ export class Village {
       if (ok(lay)) { P.cart(kit, M(m, 0, 0, 0, Math.PI / 2 + rand() * 0.6), rand); this.circles.push({ x: lay[0], z: -lay[1], r: 1.6 }); }
     }
   }
+}
+
+// Collision shapes from a prop's placement matrix (scene coords).
+const _v = new THREE.Vector3(), _u = new THREE.Vector3();
+export function circleAt(m, r) {
+  _v.set(0, 0, 0).applyMatrix4(m);
+  return { x: _v.x, z: _v.z, r };
+}
+/** A thin box along the local X axis of m, `len` long (a fence or a bench). */
+export function boxOf(m, len, half = 0.12) {
+  _v.set(-len / 2, 0, 0).applyMatrix4(m);
+  _u.set(len / 2, 0, 0).applyMatrix4(m);
+  return boxAlong(_v.x, _v.z, _u.x, _u.z, half);
+}
+/** A walkable top for a box of half extents hx, hz and half height hy placed at m. */
+export function platformOf(m, hx, hz, hy) {
+  _v.set(0, hy, 0).applyMatrix4(m);
+  _u.set(1, 0, 0).transformDirection(m);
+  return { x: _v.x, z: _v.z, hx, hz, yaw: Math.atan2(-_u.z, _u.x), top: _v.y };
 }

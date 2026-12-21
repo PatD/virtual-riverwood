@@ -58,6 +58,10 @@ Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are p
 
 Villagers are built from rounded, smooth-shaded parts. Knights of the Watch (helm, sword and round shield) and archers (hood, bow and quiver) patrol the streets day and night, and archers stop to draw their bows. Every pond and pool has frozen flat and become an ice-fishing camp: augered holes, stools, buckets and hide windbreaks, with fishers jigging their lines by day.
 
+## Bumping into things
+
+People, horses, deer, goats, dogs and carriages are solid, and so are fences, benches, banner poles, hall porch posts and braziers. Walk into someone and they turn and say something about it. Villagers glance at you as you pass, people standing about turn to face you when you come close, and walkers step to the far side of the lane and slow down rather than walk through you. You climb door steps one at a time (anything up to 45 cm), steep banks slow you and cliffs stop you, and movement is swept in short substeps so running can't carry you through a thin rail (`src/world/collision.js`, `src/player.js`).
+
 ## Horses and carriages
 
 Sixteen horse-drawn carriages work the real streets: covered coaches behind a pair, carts loaded with barrels, logs or sacks, and sleighs on runners (`src/life/carriages.js`). Each has a carter on the bench, keeps to the right of the road, follows it round every bend and pulls up rather than run you down. More horses stand tied outside the shops and in yards, and a few small herds graze loose in the open ground.

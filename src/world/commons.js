@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshKit, mat4 } from './meshkit.js';
 import { mulberry32, pointInPoly, polyCentroid } from './data.js';
 import * as P from './props.js';
+import { boxOf } from './houses.js';
 
 // Shared village spaces: a market in the plaza car parks, campfires and a well
 // on the commons (parks), archery butts on the sports pitches, lanterns along
@@ -49,6 +50,7 @@ export function buildCommons(world, ground, village, materials) {
       village.circles.push({ x: fire[0], z: -fire[1], r: 1.1 });
       spots.push({ type: 'fire', p: fire });
       P.bannerPole(kit, at(fire[0] + 5, fire[1] + 5), CLOTHS[0]);
+      village.circles.push({ x: fire[0] + 5, z: -(fire[1] + 5), r: 0.2 });
     } else if (a.k === 'park' || a.k === 'playground') {
       const fire = randomPointIn(a.pts);
       if (free(fire[0], fire[1], 3)) {
@@ -64,7 +66,7 @@ export function buildCommons(world, ground, village, materials) {
       }
       for (let i = 0; i < 3; i++) {
         const b = randomPointIn(a.pts);
-        if (free(b[0], b[1], 1)) P.bench(kit, at(b[0], b[1], rand() * 6));
+        if (free(b[0], b[1], 1)) { const m = at(b[0], b[1], rand() * 6); P.bench(kit, m); village.colliders.push(boxOf(m, 1.8, 0.22)); }
       }
       spots.push({ type: 'commons', p: randomPointIn(a.pts) });
       if (a.k === 'playground') spots.push({ type: 'play', p: c });

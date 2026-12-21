@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshKit, mat4 } from '../world/meshkit.js';
 import { mulberry32 } from '../world/data.js';
+import { resolveBox } from '../world/collision.js';
 import { RoadGraph } from './roads.js';
 
 // Horse-drawn traffic on the real streets: covered coaches, carts loaded with
@@ -219,6 +220,20 @@ export class Carriages {
       return;
     }
     c.track = null;
+  }
+
+  /** Push the player's circle (p, radius r) out of any carriage body. Returns the carriage hit. */
+  pushOut(p, r) {
+    let hit = null;
+    for (const c of this.list) {
+      if (!c.obj.visible) continue;
+      const o = c.obj.position, yaw = c.obj.rotation.y;
+      if (Math.abs(o.x - p.x) > 5 || Math.abs(o.z - p.z) > 5) continue;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const box = { x: o.x - fx * 0.25, z: o.z - fz * 0.25, hx: c.type === 'coach' ? 0.95 : 0.85, hz: c.type === 'coach' ? 1.85 : 1.6, yaw };
+      if (resolveBox(box, p, r)) hit = c;
+    }
+    return hit;
   }
 
   /** Move every carriage; cam is the camera position (scene coords). */
