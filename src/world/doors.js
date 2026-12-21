@@ -1,5 +1,5 @@
 import { mulberry32, pointInPoly } from './data.js';
-import { describeBuilding } from './businesses.js';
+import { describeBuilding, themeFor, THEMES } from './businesses.js';
 import { NAMES_F, NAMES_M } from '../life/life.js';
 
 // Every house, hall and shop door you can walk through, with what's behind it.
@@ -45,7 +45,8 @@ export class Doors {
   info(home) {
     let v = this.cache.get(home);
     if (v) return v;
-    const desc = describeBuilding(home, this.pois, this.schools);
+    // A shop door leads to that business (or the few sharing that door).
+    const desc = home.shops ? shopInfo(home.shops) : describeBuilding(home, [], this.schools);
     if (desc) v = { ...desc, shop: true };
     else {
       const r = mulberry32(home.building.id % 2147483647 || 7);
@@ -54,7 +55,7 @@ export class Doors {
       const big = home.kind === 'hall';
       v = { title: big ? `${name}'s longhall` : `${name}'s house`, subtitle: big ? 'Longhall' : 'Home', shop: false, sections: null };
     }
-    v.seed = home.building.id % 2147483647 || 1;
+    v.seed = ((home.building.id % 2147483647) + (home.doorIndex || 0) * 7919) % 2147483647 || 1;
     this.cache.set(home, v);
     return v;
   }
@@ -64,4 +65,12 @@ export class Doors {
     const dx = home.door[0] - home.building.c[0], dy = home.door[1] - home.building.c[1];
     return { x: home.door[0], y: home.door[1], facing: Math.atan2(-dx, dy) };
   }
+}
+
+/** Title, subtitle and interior sections for the business(es) behind one shop door. */
+export function shopInfo(shops) {
+  const sections = shops.slice(0, 4).map((p) => ({ theme: themeFor(p), name: p.name }));
+  const first = sections[0];
+  if (shops.length === 1) return { title: first.name, subtitle: THEMES[first.theme].label, sections };
+  return { title: `${first.name} and ${shops.length - 1} more`, subtitle: 'Shared shopfront', sections };
 }

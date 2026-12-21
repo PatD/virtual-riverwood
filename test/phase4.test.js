@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { businessesIn, describeBuilding, themeFor } from '../src/world/businesses.js';
 import { chooseHoles, edgeDistance } from '../src/world/icefishing.js';
 import { Doors } from '../src/world/doors.js';
+import { placeShops } from '../src/world/shops.js';
 import { stickVector } from '../src/ui/touch.js';
 import { riverwood } from './fixtures.js';
 
@@ -74,11 +75,19 @@ describe('Riverwood buildings and ponds', () => {
     expect(holes.some((h) => h.kind === 'pool')).toBe(true);
   });
 
-  it('puts the real plaza businesses behind real doors', () => {
-    const doors = new Doors(world, world.layout.buildings.map((b) => ({ building: b, kind: 'house', door: b.c })));
-    const titles = doors.homes.map((h) => doors.info(h)).filter((i) => i.shop).map((i) => i.title).join(' | ');
-    expect(titles).toMatch(/Food Lion/);
-    expect(titles).toMatch(/Riverwood Elementary School/);
+  it('puts every real business inside the walls behind a door of its own', () => {
+    const buildings = world.layout.buildings.map((b) => ({ ...b }));
+    const { assigned, skipped } = placeShops(buildings, world.layout.pois, { inside: (x, y) => world.insideBoundary(x, y), nearestRoad: () => null });
+    const homes = [...assigned].flatMap(([b, list]) => list.map((p, i) => ({ building: b, kind: 'house', door: b.c, shops: [p], doorIndex: i })));
+    homes.push(...buildings.filter((b) => b.building === 'school').map((b) => ({ building: b, kind: 'hall', door: b.c })));
+    const doors = new Doors(world, homes);
+    const titles = doors.homes.map((h) => doors.info(h)).filter((i) => i.shop).map((i) => i.title);
+    expect(titles).toContain('Food Lion');
+    expect(titles).toContain('Riverwood Veterinary Clinic');
+    expect(titles).toContain('Riverwood Elementary School');
+    const named = world.layout.pois.filter((p) => p.name && world.insideBoundary(p.p[0], p.p[1])).map((p) => p.name);
+    for (const n of named) expect(titles).toContain(n);
+    expect(skipped.every((p) => !world.insideBoundary(p.p[0], p.p[1]))).toBe(true);
   });
 });
 

@@ -49,6 +49,12 @@ const LINES = {
     'Nothing gets past these eyes. Not even you.',
     'If you hear a horn, get indoors.',
   ],
+  driver: [
+    'Whoa, easy. Easy. She spooks at the mist.',
+    'Hauling to the market and back again before dark, if the snow holds.',
+    'Mind the wheels, friend. They do not stop for anyone.',
+    'The old mare knows these streets better than I do.',
+  ],
   fisher: [
     'Shh. You will scare the perch.',
     'Ice is a hand thick. Safe as a floor.',
@@ -184,11 +190,11 @@ export class Life {
     this.graph = new RoadGraph(world.layout.roads);
 
     this.crowds = {
-      human: new Crowd(scene, humanParts(), 260, { smooth: true }),
+      human: new Crowd(scene, humanParts(), 300, { smooth: true }),
       deer: new Crowd(scene, quadrupedParts({ antlers: 'deer' }), 60),
       elk: new Crowd(scene, quadrupedParts({ bodyL: 1.5, bodyH: 0.7, bodyW: 0.5, legH: 1.0, neckL: 0.65, neckW: 0.28, headL: 0.52, headH: 0.26, headW: 0.24, antlers: 'elk' }), 24),
       dog: new Crowd(scene, quadrupedParts({ bodyL: 0.7, bodyH: 0.3, bodyW: 0.26, legH: 0.36, legW: 0.08, neckL: 0.25, neckW: 0.15, headL: 0.3, headH: 0.17, headW: 0.16, tailL: 0.35 }), 40),
-      horse: new Crowd(scene, quadrupedParts({ bodyL: 1.7, bodyH: 0.7, bodyW: 0.55, legH: 1.0, legW: 0.14, neckL: 0.85, neckW: 0.3, headL: 0.62, headH: 0.28, headW: 0.24, tailL: 0.7, mane: true }), 30),
+      horse: new Crowd(scene, quadrupedParts({ bodyL: 1.7, bodyH: 0.7, bodyW: 0.55, legH: 1.0, legW: 0.14, neckL: 0.85, neckW: 0.3, headL: 0.62, headH: 0.28, headW: 0.24, tailL: 0.7, mane: true }), 160),
       goat: new Crowd(scene, quadrupedParts({ bodyL: 0.8, bodyH: 0.4, bodyW: 0.3, legH: 0.45, legW: 0.08, neckL: 0.3, neckW: 0.14, headL: 0.28, headH: 0.16, headW: 0.14, tailL: 0.1, antlers: 'horns' }), 50),
       fox: new Crowd(scene, quadrupedParts({ bodyL: 0.6, bodyH: 0.22, bodyW: 0.2, legH: 0.26, legW: 0.06, neckL: 0.18, neckW: 0.12, headL: 0.25, headH: 0.13, headW: 0.13, tailL: 0.45 }), 12),
       rabbit: new Crowd(scene, rabbitParts(), 50, { shadows: false }),
@@ -389,10 +395,20 @@ export class Life {
           a.colors = this.crowds.goat.parts.map((p) => (p.name === 'antlers' ? C('#5a5048') : c));
           if (r() < 0.4) a.hidden.add('antlers');
         }
-      } else if (roll < 0.185) {
+      } else if (roll < 0.215) {
         const yard = this.yardPoint(h, 5);
         if (yard) this.addHorse(yard[0], yard[1]);
       }
+    }
+
+    // Horses tied up outside the shops while their riders are inside
+    for (const h of this.village.homes) {
+      if (!h.shops || r() > 0.5) continue;
+      const dx = h.door[0] - h.building.c[0], dy = h.door[1] - h.building.c[1], L = Math.hypot(dx, dy) || 1;
+      const side = r() < 0.5 ? -1 : 1;
+      const x = h.door[0] + (dx / L) * 2.5 + (-dy / L) * side * 3.6, y = h.door[1] + (dy / L) * 2.5 + (dx / L) * side * 3.6;
+      const a = this.addHorse(x, y);
+      if (a) a.yaw = Math.atan2(-dx, dy); // nose to the wall, as if tethered
     }
 
     // Deer and elk herds in the open ground; foxes and rabbits roaming.
@@ -418,6 +434,16 @@ export class Life {
         const body = elk ? '#6a5440' : pick(['#8a6a4a', '#7a5c40', '#93724f'], r);
         a.colors = crowd.parts.map((p) => C({ neck: elk ? '#4a3a2c' : body, head: elk ? '#4f3e30' : '#7a5c40', tail: elk ? '#c8b89a' : '#f0ebe0', antlers: '#d8ccb4', legFL: elk ? '#3a2e24' : '#6a5038', legFR: elk ? '#3a2e24' : '#6a5038', legBL: elk ? '#3a2e24' : '#6a5038', legBR: elk ? '#3a2e24' : '#6a5038' }[p.name] || body));
         a.size = elk ? 1.1 + r() * 0.2 : 0.85 + r() * 0.2;
+      }
+    }
+    // A few loose horses grazing in the open
+    for (let hh = 0; hh < 4 && opens.length; hh++) {
+      const c = opens[Math.floor(r() * opens.length)];
+      const n = 3 + Math.floor(r() * 3);
+      for (let i = 0; i < n; i++) {
+        const p = this.openSpot(c[0], c[1], 8) || c;
+        const a = this.addHorse(p[0], p[1], { anchor: c.slice(), radius: 18, state: 'graze', loose: true });
+        if (a) a.yaw = r() * Math.PI * 2;
       }
     }
     for (let i = 0; i < 8 && opens.length; i++) {
@@ -456,14 +482,28 @@ export class Life {
     owner.dog = a;
   }
 
-  addHorse(x, y) {
-    if (this.collision.blocked(x, -y, 1.0)) return;
+  addHorse(x, y, extra = {}) {
+    const free = extra.hitched || extra.loose;
+    if (!free && this.collision.blocked(x, -y, 1.0)) return null;
     const r = this.rand;
-    const a = this.newAgent('horse', x, y, { state: 'stand' });
+    const a = this.newAgent('horse', x, y, { state: 'stand', ...extra });
     const c = C(pick(['#5a4030', '#3a2a20', '#8a7a6a', '#d0c8b8', '#6a5040', '#2a2420'], r));
     const mane = c.clone().multiplyScalar(0.55);
     a.colors = this.crowds.horse.parts.map((p) => (p.name === 'mane' || p.name === 'tail' ? mane : p.name.startsWith('leg') && r() < 0.3 ? C('#e8e0d0') : c));
-    this.collision.insert({ x: a.pos.x, z: a.pos.z, r: 1.0 }, a.pos.x, a.pos.z, 1.0, 'circle');
+    if (!free) this.collision.insert({ x: a.pos.x, z: a.pos.z, r: 1.0 }, a.pos.x, a.pos.z, 1.0, 'circle');
+    a.size = 0.95 + r() * 0.12;
+    return a;
+  }
+
+  /** A carter for a horse-drawn carriage; the carriage moves and seats them. */
+  addDriver() {
+    const r = this.rand;
+    const a = this.newAgent('human', 0, 0, { behavior: 'driver' });
+    this.dress(a, r, 'driver');
+    a.role = 'driver';
+    a.street = 'the road';
+    a.hidden.add('*');
+    return a;
   }
 
   // -------------------------------------------------------------- trips
@@ -694,6 +734,12 @@ export class Life {
         }
         return;
       }
+      case 'driver':
+        // Seated on the bench, reins held out in front
+        humanSit(pose, t, a.seed);
+        pose.armL = [-1.05, 0, 0.12]; pose.armR = [-1.05, 0, -0.12];
+        pose.foreL = [-0.55 + Math.sin(t * 2 + a.seed) * 0.05, 0, 0]; pose.foreR = [-0.55, 0, 0];
+        return;
       default:
         humanIdle(pose, t, a.seed);
     }
@@ -727,7 +773,14 @@ export class Life {
       return;
     }
 
-    if (kind === 'horse') {
+    if (kind === 'horse' && a.hitched) {
+      // Positioned by its carriage; walks while the carriage rolls.
+      if (a.walking) quadWalk(pose, a.walkPhase, 1, false);
+      else quadIdle(pose, t, a.seed, false);
+      pose.tail = [0.1, Math.sin(t * 1.7 + a.seed) * 0.3, 0];
+      return;
+    }
+    if (kind === 'horse' && !a.anchor) {
       this.setGround(a);
       quadIdle(pose, t, a.seed, (t + a.seed) % 30 < 12);
       pose.tail = [0.2, Math.sin(t * 1.5 + a.seed) * 0.35, 0];
@@ -735,9 +788,9 @@ export class Life {
     }
 
     // Wanderers: deer, elk, goats, foxes, rabbits, chickens
-    const skittish = { deer: 22, elk: 18, fox: 20, rabbit: 9, chicken: 2.5, goat: 3 }[kind];
-    const runSpeed = { deer: 8, elk: 7, fox: 6, rabbit: 5, chicken: 2.5, goat: 2.5 }[kind];
-    const walkSpeed = { deer: 1.1, elk: 1.0, fox: 1.8, rabbit: 1.6, chicken: 0.6, goat: 0.7 }[kind];
+    const skittish = { deer: 22, elk: 18, fox: 20, rabbit: 9, chicken: 2.5, goat: 3, horse: 4 }[kind];
+    const runSpeed = { deer: 8, elk: 7, fox: 6, rabbit: 5, chicken: 2.5, goat: 2.5, horse: 5 }[kind];
+    const walkSpeed = { deer: 1.1, elk: 1.0, fox: 1.8, rabbit: 1.6, chicken: 0.6, goat: 0.7, horse: 0.9 }[kind];
     if (camDist < skittish && a.state !== 'flee') {
       a.state = 'flee';
       a.timer = kind === 'chicken' || kind === 'goat' ? 1.2 : 3 + this.rand();
@@ -841,7 +894,7 @@ export class Life {
   }
 
   roleLabel(a) {
-    return { woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher' }[a.role] || 'Villager';
+    return { woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter' }[a.role] || 'Villager';
   }
 
   firesNear(x, z, r) {
