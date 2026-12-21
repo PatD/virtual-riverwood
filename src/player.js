@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { STEP_UP } from './world/collision.js';
+import { FLY, FLY_FAST, CLIMB, ROOF_CLEARANCE, flightFloor, flightCeiling, ease, landingTime } from './raven.js';
 
 // First-person walker. On desktop: mouse look under pointer lock, WASD to
 // move, Shift to run, Space to jump. On touch screens the on-screen controls
 // feed `touchMove`, `look()` and `jump()` instead. Kept on the ground, out of
 // walls, and inside the fog wall, or inside a building's walls when indoors.
+// R turns you into a raven (see raven.js): you fly where you look, over walls
+// and rooftops, and R again glides you down to open ground.
 
 export const EYE = 1.68;
 const RADIUS = 0.35;
@@ -40,6 +43,15 @@ export class Player {
     this.onWall = () => {};
     this.onLand = () => {};
     this.onBump = () => {}; // (thing) when you walk into a person, an animal or a cart
+    this.onFlap = () => {}; // (strength) a wingbeat
+    this.onCeiling = () => {}; // reached the highest a raven may climb
+    this.onLanded = () => {}; // back on two feet
+    this.flying = false;
+    this.landing = null; // { from, to, t, dur } while gliding down
+    this.altitude = 0; // eye height above the ground, metres
+    this.roll = 0;
+    this.flapT = 0;
+    this.lastYaw = 0;
     this.movers = null; // (p, r) => thing hit, pushes p out of moving bodies outdoors
     this.wallDist = Infinity;
     this._b = {};
@@ -76,6 +88,10 @@ export class Player {
   }
 
   jump() {
+    if (this.flying) { // a strong wingbeat upward
+      if (!this.landing) { this.vy = Math.max(this.vy, 0) + CLIMB * 0.8; this.onFlap(1); this.flapT = 0.3; }
+      return;
+    }
     if (this.airborne) return;
     this.vy = JUMP_SPEED;
     this.airborne = true;
@@ -97,11 +113,39 @@ export class Player {
   }
 
   placeAt(x, y, facing = 0) {
+    this.flying = false;
+    this.landing = null;
+    this.altitude = 0;
+    this.roll = 0;
+    this.vel.set(0, 0, 0);
     this.pos.set(x, this.space.groundAt(x, -y) + EYE, -y);
     this.yaw = facing;
     this.pitch = 0;
     this.vy = 0;
     this.airborne = false;
+  }
+
+  /** Turn into a raven and beat up into the air. */
+  takeOff() {
+    if (this.flying || this.space !== this.outdoors) return false;
+    this.flying = true;
+    this.landing = null;
+    this.airborne = false;
+    this.vy = CLIMB * 1.1;
+    this.flapT = 0;
+    this.lastYaw = this.yaw;
+    this.onFlap(1);
+    return true;
+  }
+
+  /** Glide down to (x, z), scene coordinates, and stand up there. */
+  landAt(x, z) {
+    if (!this.flying || this.landing) return;
+    const to = new THREE.Vector3(x, this.space.groundAt(x, z) + EYE, z);
+    const dist = Math.hypot(x - this.pos.x, z - this.pos.z);
+    this.landing = { from: this.pos.clone(), to, t: 0, dur: landingTime(this.pos.y - to.y, dist), pitch: this.pitch };
+    this.vel.set(0, 0, 0);
+    this.vy = 0;
   }
 
   get forward() {
@@ -124,6 +168,7 @@ export class Player {
   }
 
   update(dt) {
+    if (this.flying) { this.updateFlight(dt); return; }
     const { f, s, running } = this.intent();
     const speed = running ? RUN : WALK;
     const fwd = this.forward;
@@ -210,5 +255,105 @@ export class Player {
 
     this.camera.position.copy(this.pos);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bob) * (walking ? 0.004 : 0), 'YXZ');
+  }
+  /** Raven flight: where you look is where you go, over everything. */
+  updateFlight(dt) {
+    const L = this.landing;
+    if (L) {
+      // Glide down: across first, then a steep drop, flaring at the end.
+      L.t = Math.min(1, L.t + dt / L.dur);
+      const h = ease(Math.min(1, L.t * 1.25));
+      const v = ease(L.t);
+      this.pos.set(
+        THREE.MathUtils.lerp(L.from.x, L.to.x, h),
+        THREE.MathUtils.lerp(L.from.y, L.to.y, v),
+        THREE.MathUtils.lerp(L.from.z, L.to.z, h),
+      );
+      // Keep the eye out of any roof on the way down.
+      const roof = this.space.collision.roofAt?.(this.pos.x, this.pos.z) ?? -Infinity;
+      if (roof > -Infinity) this.pos.y = Math.max(this.pos.y, Math.min(roof + ROOF_CLEARANCE, L.from.y));
+      this.flapT -= dt;
+      if (L.t > 0.8 && this.flapT <= 0) { this.onFlap(0.6); this.flapT = 0.25; }
+      this.roll *= 0.9;
+      if (L.t >= 1) {
+        this.flying = false;
+        this.landing = null;
+        this.pos.copy(L.to);
+        this.vel.set(0, 0, 0);
+        this.vy = 0;
+        this.airborne = false;
+        this.altitude = 0;
+        this.roll = 0;
+        this.onLanded();
+      }
+      this.altitude = Math.max(0, this.pos.y - this.space.groundAt(this.pos.x, this.pos.z));
+      this.camera.position.copy(this.pos);
+      this.camera.rotation.set(this.pitch, this.yaw, this.roll, 'YXZ');
+      return;
+    }
+
+    const { f, s, running } = this.intent();
+    const k = this.keys;
+    const lift = (k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0);
+    const speed = running ? FLY_FAST : FLY;
+    const cp = Math.cos(this.pitch);
+    const look = new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const want = new THREE.Vector3().addScaledVector(look, f * speed).addScaledVector(right, s * speed * 0.6);
+    want.y += lift * CLIMB;
+    const cur = new THREE.Vector3(this.vel.x, this.vy, this.vel.z);
+    cur.lerp(want, 1 - Math.exp(-dt * 2.2));
+
+    // Near the ceiling the air thins: climbing fades out.
+    const ground = this.space.groundAt(this.pos.x, this.pos.z);
+    const ceil = flightCeiling(ground, this.pos.y - ground);
+    if (cur.y > 0) cur.y *= 1 - ceil.thin;
+
+    const p = { x: this.pos.x + cur.x * dt, z: this.pos.z + cur.z * dt };
+    let y = this.pos.y + cur.y * dt;
+
+    // The fog wall holds a raven back just as it does a walker.
+    const b = this.world.boundaryDistance(p.x, -p.z, this._b);
+    if (b.d < WALL_KEEP) {
+      const nx = p.x - b.x, ny = -p.z - b.y;
+      const len = Math.hypot(nx, ny) || 1;
+      const sign = b.d < 0 ? -1 : 1;
+      p.x = b.x + (nx / len) * sign * WALL_KEEP; p.z = -(b.y + (ny / len) * sign * WALL_KEEP);
+      this.onWall();
+    }
+    this.wallDist = b.d;
+
+    const g = this.space.groundAt(p.x, p.z);
+    const roof = this.space.collision.roofAt ? this.space.collision.roofAt(p.x, p.z) : -Infinity;
+    const floor = flightFloor(g, roof);
+    if (y < floor) { y = THREE.MathUtils.lerp(y, floor, 1 - Math.exp(-dt * 12)); if (y < floor - 1.5) y = floor - 1.5; cur.y = Math.max(cur.y, 0); }
+    const max = g + (ceil.max - ground);
+    if (y >= max) {
+      if (this.pos.y < max) this.onCeiling();
+      y = max; cur.y = Math.min(cur.y, 0);
+    }
+
+    this.pos.set(p.x, y, p.z);
+    this.vel.set(cur.x, 0, cur.z);
+    this.vy = cur.y;
+    this.altitude = y - g;
+
+    // Wingbeats: climbing, speeding up, or keeping aloft when slow.
+    const sp = cur.length();
+    this.flapT -= dt;
+    const working = lift > 0 || (f > 0 && sp < speed * 0.85) || (running && f > 0);
+    if (working && this.flapT <= 0) { this.onFlap(running ? 0.9 : 0.7); this.flapT = running ? 0.26 : 0.34; }
+
+    // Bank into turns, a little rise and fall with each wingbeat.
+    const turn = THREE.MathUtils.euclideanModulo(this.yaw - this.lastYaw + Math.PI, Math.PI * 2) - Math.PI;
+    this.lastYaw = this.yaw;
+    const rate = turn / Math.max(dt, 1e-4);
+    const bank = THREE.MathUtils.clamp(rate * 0.06 - s * 0.12, -0.35, 0.35);
+    this.roll = THREE.MathUtils.lerp(this.roll, bank, 1 - Math.exp(-dt * 4));
+    this.bob += dt * (working ? 9 : 2.5);
+    const beat = Math.sin(this.bob) * (working ? 0.05 : 0.015);
+
+    this.camera.position.set(this.pos.x, this.pos.y + beat, this.pos.z);
+    this.camera.rotation.set(this.pitch, this.yaw, this.roll, 'YXZ');
   }
 }

@@ -10,7 +10,7 @@
 // back to the pause screen instead of leaving you stuck.
 
 const KEY_ALIASES = {
-  KeyE: ['e'], KeyM: ['m'], KeyT: ['t'], KeyV: ['v'], Escape: ['Escape', 'Esc'],
+  KeyE: ['e'], KeyM: ['m'], KeyR: ['r'], KeyT: ['t'], KeyV: ['v'], Escape: ['Escape', 'Esc'],
 };
 
 /** Normalise a KeyboardEvent to a `code` string, falling back to `key`. */

@@ -42,6 +42,7 @@ export class FogWall {
     this.uniforms = {
       time: { value: 0 },
       color: { value: new THREE.Color(0xd5dbe0) },
+      lift: { value: 0 }, // metres the curtains' tops rise, so a raven can't see over them
     };
     this.group = new THREE.Group();
     for (const L of LAYERS) {
@@ -67,8 +68,9 @@ export class FogWall {
         side: THREE.DoubleSide,
         fog: false,
         vertexShader: /* glsl */ `
+          uniform float lift;
           varying vec2 vUv; varying float vDist;
-          void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
+          void main(){ vUv = uv; vec3 p = position; p.y += lift * uv.y; vec4 mv = modelViewMatrix * vec4(p, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
         fragmentShader: /* glsl */ `
           uniform float time; uniform vec3 color; uniform float alpha; uniform float speed;
           varying vec2 vUv; varying float vDist;
@@ -94,8 +96,11 @@ export class FogWall {
     scene.add(this.group);
   }
 
-  update(dt, fogColor) {
+  /** Raise the curtains' tops by `lift` metres (eased), e.g. above a flying raven. */
+  update(dt, fogColor, lift = 0) {
     this.uniforms.time.value += dt;
+    const l = this.uniforms.lift;
+    l.value += (lift - l.value) * (1 - Math.exp(-dt * (lift > l.value ? 6 : 1.5)));
     this.uniforms.color.value.copy(fogColor).lerp(new THREE.Color(0xffffff), 0.25);
   }
 }
