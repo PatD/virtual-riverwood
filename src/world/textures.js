@@ -369,7 +369,7 @@ export function weather(mat, opts = {}) {
     sh.uniforms.rwNoise = { value: noiseTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 rwPos;\nvarying vec3 rwNrm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nrwPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nrwNrm = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nmat4 rwM = modelMatrix;\n#ifdef USE_INSTANCING\nrwM = modelMatrix * instanceMatrix;\n#endif\nrwPos = (rwM * vec4(transformed, 1.0)).xyz;\nrwNrm = normalize(mat3(rwM) * objectNormal);');
     let frag = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 rwPos;\nvarying vec3 rwNrm;\nuniform vec2 rwOffset;\nuniform float rwSnow;\nuniform float rwGrime;\n${NOISE}`);
     if (antiTile && mat.map) {

@@ -18,7 +18,7 @@ export function woodpile(kit, m, len, rand) {
     for (let i = 0; i < Math.floor(len / (r * 2)); i++) {
       const x = -len / 2 + r + i * r * 2 + (j % 2) * r;
       if (x > len / 2 - r) continue;
-      kit.cylinder('wood', r, r, 0.9, 6, M(m, x, r + j * r * 1.75, 0.45, 0, Math.PI / 2), rand() < 0.5 ? '#b8a080' : '#a48a6c');
+      kit.cylinder('wood', r, r, 0.9, 6, M(m, x, r + j * r * 1.75, 0.45, 0, Math.PI / 2), rand() < 0.5 ? '#b8a080' : '#a48a6c', { detail: 'firewood' });
     }
   const h = r * 2 * rows + 0.3;
   for (const x of [-len / 2 - 0.1, len / 2 + 0.1]) kit.box('plank', 0.12, h + 0.3, 0.12, M(m, x, (h + 0.3) / 2, 1.0), WOOD_DARK);
