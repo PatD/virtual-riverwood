@@ -10,8 +10,57 @@ const _n = new THREE.Vector3();
 const _nm = new THREE.Matrix3();
 const _c = new THREE.Color();
 
+/**
+ * Vertices and triangles for one material, in typed arrays that grow as shapes
+ * arrive. (Plain arrays of numbers cost twice the memory, and a whole village
+ * holds nearly ten million vertices.)
+ */
 class Bucket {
-  constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.count = 0; }
+  constructor() {
+    this.count = 0; // vertices
+    this.indices = 0;
+    this.cap = 64;
+    this.p = new Float32Array(this.cap * 3);
+    this.n = new Float32Array(this.cap * 3);
+    this.t = new Float32Array(this.cap * 2);
+    this.c = new Float32Array(this.cap * 3);
+    this.i = new Uint32Array(96);
+  }
+
+  vertex(x, y, z, nx, ny, nz, u, v, col) {
+    if (this.count === this.cap) {
+      this.cap = Math.ceil(this.cap * 1.6);
+      for (const [k, size] of [['p', 3], ['n', 3], ['t', 2], ['c', 3]]) {
+        const bigger = new Float32Array(this.cap * size);
+        bigger.set(this[k]);
+        this[k] = bigger;
+      }
+    }
+    const k = this.count * 3, j = this.count * 2;
+    this.p[k] = x; this.p[k + 1] = y; this.p[k + 2] = z;
+    this.n[k] = nx; this.n[k + 1] = ny; this.n[k + 2] = nz;
+    this.t[j] = u; this.t[j + 1] = v;
+    this.c[k] = col.r; this.c[k + 1] = col.g; this.c[k + 2] = col.b;
+    this.count++;
+  }
+
+  index(a) {
+    if (this.indices === this.i.length) {
+      const bigger = new Uint32Array(Math.ceil(this.i.length * 1.6));
+      bigger.set(this.i);
+      this.i = bigger;
+    }
+    this.i[this.indices++] = a;
+  }
+
+  triangle(a, b, c) { this.index(a); this.index(b); this.index(c); }
+
+  // The filled part of each array (views, not copies).
+  get pos() { return this.p.subarray(0, this.count * 3); }
+  get nor() { return this.n.subarray(0, this.count * 3); }
+  get uv() { return this.t.subarray(0, this.count * 2); }
+  get col() { return this.c.subarray(0, this.count * 3); }
+  get idx() { return this.i.subarray(0, this.indices); }
 }
 
 export class MeshKit {
@@ -34,13 +83,9 @@ export class MeshKit {
     const start = b.count;
     for (let i = 0; i < pts.length; i++) {
       _v.copy(pts[i]).applyMatrix4(m);
-      b.pos.push(_v.x, _v.y, _v.z);
-      b.nor.push(_n.x, _n.y, _n.z);
-      b.uv.push(uvs[i][0], uvs[i][1]);
-      b.col.push(_c.r, _c.g, _c.b);
+      b.vertex(_v.x, _v.y, _v.z, _n.x, _n.y, _n.z, uvs[i][0], uvs[i][1], _c);
     }
-    for (let i = 1; i < pts.length - 1; i++) b.idx.push(start, start + i, start + i + 1);
-    b.count += pts.length;
+    for (let i = 1; i < pts.length - 1; i++) b.triangle(start, start + i, start + i + 1);
   }
 
   /** Box centred on the origin of matrix m. */
@@ -88,17 +133,14 @@ export class MeshKit {
       for (const [r, y] of [[rBottom, 0], [rTop, h]]) {
         _v.set(ca * r, y, sa * r).applyMatrix4(m);
         _n.set(ca, slope, sa).normalize().applyMatrix3(_nm).normalize();
-        b.pos.push(_v.x, _v.y, _v.z);
-        b.nor.push(_n.x, _n.y, _n.z);
-        b.uv.push(a * Math.max(r, 0.05), y);
-        b.col.push(_c.r, _c.g, _c.b);
+        b.vertex(_v.x, _v.y, _v.z, _n.x, _n.y, _n.z, a * Math.max(r, 0.05), y, _c);
       }
     }
     for (let i = 0; i < seg; i++) {
       const a = start + i * 2;
-      b.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      b.triangle(a, a + 1, a + 2);
+      b.triangle(a + 1, a + 3, a + 2);
     }
-    b.count += (seg + 1) * 2;
     if (caps && rTop > 0) {
       const ring = [];
       for (let i = seg - 1; i >= 0; i--) { const a = (i / seg) * Math.PI * 2; ring.push(new THREE.Vector3(Math.cos(a) * rTop, h, Math.sin(a) * rTop)); }
@@ -143,15 +185,12 @@ export class MeshKit {
     for (let i = 0; i < p.count; i++) {
       _v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m);
       _n.set(n.getX(i), n.getY(i), n.getZ(i)).applyMatrix3(_nm).normalize();
-      b.pos.push(_v.x, _v.y, _v.z);
-      b.nor.push(_n.x, _n.y, _n.z);
       const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
-      b.uv.push(...(ay >= ax && ay >= az ? [_v.x, _v.z] : ax >= az ? [_v.z, _v.y] : [_v.x, _v.y]));
-      b.col.push(_c.r, _c.g, _c.b);
+      const [u, v] = ay >= ax && ay >= az ? [_v.x, _v.z] : ax >= az ? [_v.z, _v.y] : [_v.x, _v.y];
+      b.vertex(_v.x, _v.y, _v.z, _n.x, _n.y, _n.z, u, v, _c);
     }
-    if (geo.index) for (let i = 0; i < geo.index.count; i++) b.idx.push(start + geo.index.getX(i));
-    else for (let i = 0; i < p.count; i++) b.idx.push(start + i);
-    b.count += p.count;
+    if (geo.index) for (let i = 0; i < geo.index.count; i++) b.index(start + geo.index.getX(i));
+    else for (let i = 0; i < p.count; i++) b.index(start + i);
   }
 
   /** Build merged meshes, one per material. */
