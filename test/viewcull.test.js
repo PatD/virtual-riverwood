@@ -15,7 +15,10 @@ describe('skipping what cannot be seen', () => {
   });
 
   it('rounds the number of lights up to a ready-made step', () => {
-    expect([0, 1, 2, 3, 5, 8].map(lightStep)).toEqual([0, 2, 2, 4, 8, 8]);
+    expect([0, 1, 2, 3, 5, 8].map((n) => lightStep(n))).toEqual([0, 2, 2, 4, 8, 8]);
+    // Until a step's shaders are compiled, the next larger one stands in.
+    expect([0, 1, 3].map((n) => lightStep(n, [8]))).toEqual([8, 8, 8]);
+    expect([0, 1, 3].map((n) => lightStep(n, [8, 2]))).toEqual([2, 2, 8]);
   });
 
   it('keeps a caster behind you when the sun throws its shadow ahead of you', () => {

@@ -7,7 +7,7 @@ import { Atmosphere } from './world/atmosphere.js';
 import { FogWall } from './world/fogwall.js';
 import { makeMaterials } from './world/textures.js';
 import { freeAfterUpload } from './world/memory.js';
-import { LIGHT_STEPS, shadowInView, viewFrustum } from './world/viewcull.js';
+import { shadowInView, viewFrustum } from './world/viewcull.js';
 import { Village } from './world/houses.js';
 import { buildVegetation } from './world/vegetation.js';
 import { buildCommons } from './world/commons.js';
@@ -306,8 +306,7 @@ async function init() {
   await step(1, 'Riverwood awaits.');
   enter.disabled = false;
   enter.textContent = 'Enter the village';
-  // Ready the shaders for every number of nearby lights, so none stalls a walk later.
-  for (const n of LIGHT_STEPS) { effects.setLightCount(n); renderer.compile(scene, camera); }
+  renderer.compile(scene, camera);
 
   // ---------------------------------------------------------------- doing things
   let started = false;
@@ -609,6 +608,8 @@ async function init() {
     requestAnimationFrame(loop);
   };
   loop();
+  // With the village on screen, ready the cheaper shaders for when few fires are near.
+  effects.prepareLights(renderer, scene, camera).catch((e) => console.warn('light shaders', e));
 
   // Handy for debugging in the console.
   window.riverwood = { streetSigns, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
