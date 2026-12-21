@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from './data.js';
+import { noiseGLSL, noiseTexture } from './noise.js';
 
 // Procedural, tileable textures painted on canvases at start-up: no image
 // downloads, no third-party art. They are mostly greyscale so vertex colours
@@ -341,12 +342,7 @@ export function makeMaterials({ detail = 1 } = {}) {
 // - faces that point up (sills, rails, ledges, beam tops) collect snow.
 
 const NOISE = /* glsl */ `
-float rw_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float rw_noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(rw_hash(i), rw_hash(i + vec2(1, 0)), u.x), mix(rw_hash(i + vec2(0, 1)), rw_hash(i + vec2(1, 1)), u.x), u.y);
-}
+${noiseGLSL('rw_noise')}
 float rw_fbm(vec2 p) { return rw_noise(p) * 0.55 + rw_noise(p * 2.13 + 7.1) * 0.3 + rw_noise(p * 4.7 + 3.3) * 0.15; }
 `;
 
@@ -370,6 +366,7 @@ export function weather(mat, opts = {}) {
     sh.uniforms.rwOffset = { value: new THREE.Vector2(...offset) };
     sh.uniforms.rwSnow = { value: snow };
     sh.uniforms.rwGrime = { value: grime };
+    sh.uniforms.rwNoise = { value: noiseTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 rwPos;\nvarying vec3 rwNrm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nrwPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nrwNrm = normalize(mat3(modelMatrix) * objectNormal);');

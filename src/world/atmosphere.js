@@ -252,7 +252,9 @@ export class Atmosphere {
     });
     this.sky = new THREE.Mesh(geo, mat);
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -1;
+    // Drawn after everything solid (it sits at the far plane), so the clouds
+    // are only worked out for pixels where sky shows.
+    this.sky.renderOrder = 1000;
     this.scene.add(this.sky);
   }
 

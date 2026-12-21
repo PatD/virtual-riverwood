@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lightInView, lightStep } from './viewcull.js';
 
 // Chimney smoke, campfire flames and the warm lights of lanterns and windows.
 // Only things near the player are simulated or lit.
@@ -14,6 +15,8 @@ export class Effects {
     this.buildSmoke(scene);
     this.buildFlames(scene);
     this.lights = [];
+    this.lightCount = 8; // how many are switched on in the scene, lit or not
+    this.lightHold = 0;
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffa050, 0, 14, 1.6);
       scene.add(l);
@@ -116,7 +119,13 @@ export class Effects {
     scene.add(this.flames);
   }
 
-  update(dt, cam, darkness, fog, weather) {
+  /** Switch on the first n lights only: each one costs time on every pixel. */
+  setLightCount(n) {
+    this.lightCount = n;
+    this.lights.forEach((l, i) => { l.visible = i < n; });
+  }
+
+  update(dt, cam, darkness, fog, weather, frustum = null) {
     this.time += dt;
     this.flameUniforms.time.value = this.time;
 
@@ -169,15 +178,24 @@ export class Effects {
       if (d < 60 * 60) cands.push([d, l, 0.55]);
     }
     cands.sort((a, b) => a[0] - b[0]);
-    this.lights.forEach((light, i) => {
+    let used = 0;
+    for (let i = 0; i < this.lights.length; i++) {
       const c = cands[i];
-      if (!c || c[0] > 80 * 80) { light.intensity = 0; return; }
+      if (!c || c[0] > 80 * 80) break;
+      const light = this.lights[used];
       light.position.copy(c[1]);
       light.position.y += 0.3;
+      light.distance = c[2] === 1 ? 16 : 11;
+      if (frustum && !lightInView(frustum, light.position, light.distance)) continue; // lights nothing you can see
+      used++;
       const flicker = 0.85 + Math.sin(this.time * 13 + i * 3) * 0.08 + Math.sin(this.time * 29 + i) * 0.06;
       const base = c[2] === 1 ? 6 : 3.5 * darkness;
       light.intensity = base * flicker * (0.4 + darkness * 0.8);
-      light.distance = c[2] === 1 ? 16 : 11;
-    });
+    }
+    for (let i = used; i < this.lights.length; i++) this.lights[i].intensity = 0;
+    // More at once, fewer only after a moment, so a quick look round doesn't flip back and forth.
+    const want = lightStep(used);
+    this.lightHold = want < this.lightCount ? this.lightHold + dt : 0;
+    if (want > this.lightCount || this.lightHold > 0.6) { this.setLightCount(want); this.lightHold = 0; }
   }
 }

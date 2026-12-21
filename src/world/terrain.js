@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SURFACE_STEP as MESH_STEP } from './data.js';
+import { noiseGLSL, noiseTexture } from './noise.js';
 
 // The snowy ground: a heightfield mesh draped with the painted ground map, plus
 // a little shader work so snow sparkles and drifts read up close.
@@ -49,6 +50,7 @@ export function buildTerrain(world, groundTexture, snowNormal = null) {
     mat.normalScale.set(0.7, 0.7);
   }
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.rwNoise = { value: noiseTexture() };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -58,8 +60,7 @@ export function buildTerrain(world, groundTexture, snowNormal = null) {
         `#include <common>
         varying vec3 vWorldPos;
         float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-        float vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f*f*(3.0-2.0*f);
-          return mix(mix(hash12(i), hash12(i+vec2(1,0)), u.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), u.x), u.y); }
+        ${noiseGLSL('vnoise')}
         float fbm(vec2 p){ float v = 0.0; float a = 0.5; for(int i=0;i<4;i++){ v += a*vnoise(p); p *= 2.03; a *= 0.5; } return v; }`,
       )
       .replace(
