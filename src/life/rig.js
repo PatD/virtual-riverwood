@@ -131,6 +131,7 @@ export function humanParts() {
     { name: 'bow', parent: 'handL', pivot: [0, -0.04, 0.02], geo: bowGeometry() },
     { name: 'quiver', parent: 'torso', pivot: [0.05, 0.3, -0.15], geo: quiverGeometry() },
     { name: 'rod', parent: 'handR', pivot: [0, -0.05, 0.02], geo: rodGeometry() },
+    { name: 'longrod', parent: 'handR', pivot: [0, -0.05, 0.02], geo: longRodGeometry() },
     { name: 'shovel', parent: 'handR', pivot: [0, -0.05, 0], geo: shovelGeometry() },
     { name: 'broom', parent: 'handR', pivot: [0, -0.05, 0], geo: broomGeometry() },
     { name: 'bundle', parent: 'torso', pivot: [0, 0.22, 0.26], geo: bundleGeometry() },
@@ -139,7 +140,7 @@ export function humanParts() {
 }
 
 /** Which equipment parts a role shows; everything else in EQUIPMENT stays hidden. */
-export const EQUIPMENT = ['helm', 'sword', 'shield', 'bow', 'quiver', 'rod', 'shovel', 'broom', 'bundle', 'snowball'];
+export const EQUIPMENT = ['helm', 'sword', 'shield', 'bow', 'quiver', 'rod', 'longrod', 'shovel', 'broom', 'bundle', 'snowball'];
 
 function torsoGeometry() {
   // Broad at the shoulders, narrower at the waist, rounded over the top.
@@ -216,6 +217,20 @@ function rodGeometry() {
   const reel = pivotCyl(0.03, 0.03, 0.03, 0, 0, 0.05, { seg: 8 });
   reel.rotateZ(Math.PI / 2);
   const line = pivotBox(0.003, 0.6, 0.003, 0, -0.53, 0.63);
+  return mergeSimple([pole, reel, line]);
+}
+
+function longRodGeometry() {
+  // A river rod held out over the water at about 35 degrees, line hanging from
+  // the tip. Angles are set for the seated fishing pose (hand frame tipped
+  // about 0.73 rad forward from upright).
+  const pole = pivotCyl(0.006, 0.018, 2.6, 0, 1.3, 0, { seg: 5 });
+  pole.rotateX(1.69);
+  const reel = pivotCyl(0.035, 0.035, 0.035, 0, 0, 0.12, { seg: 8 });
+  reel.rotateZ(Math.PI / 2);
+  const line = pivotBox(0.003, 2.0, 0.003, 0, -1.0, 0);
+  line.rotateX(0.73);
+  line.translate(0, 2.6 * Math.cos(1.69), 2.6 * Math.sin(1.69));
   return mergeSimple([pole, reel, line]);
 }
 

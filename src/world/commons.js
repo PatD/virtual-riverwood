@@ -3,6 +3,7 @@ import { MeshKit, mat4 } from './meshkit.js';
 import { mulberry32, pointInPoly, polyCentroid } from './data.js';
 import * as P from './props.js';
 import { boxOf } from './houses.js';
+import { roundabout } from './start.js';
 
 // Shared village spaces: a market in the plaza car parks, campfires and a well
 // on the commons (parks), archery butts on the sports pitches, lanterns along
@@ -79,6 +80,44 @@ export function buildCommons(world, ground, village, materials) {
       spots.push({ type: 'yard', p: c });
     } else if (a.k === 'school') {
       spots.push({ type: 'commons', p: c });
+    }
+  }
+
+  // The green in the middle of the Athletic Club Boulevard roundabout is the
+  // village commons, where a walk begins: a well, a fire ringed by benches,
+  // the village banner and lanterns round the edge.
+  const rb = roundabout(world);
+  if (rb) {
+    const [cx, cy] = rb.c, inner = rb.radius - 5;
+    P.well(kit, at(cx, cy, 0.4));
+    village.circles.push({ x: cx, z: -cy, r: 1.2 });
+    ground.blockCircle(cx, cy, 2);
+    spots.push({ type: 'well', p: [cx + 2, cy] });
+    if (inner > 7) {
+      const fx = cx + inner * 0.5, fy = cy - inner * 0.25;
+      village.fires.push(P.campfire(kit, at(fx, fy), rand));
+      village.circles.push({ x: fx, z: -fy, r: 1.1 });
+      ground.blockCircle(fx, fy, 1.5);
+      spots.push({ type: 'fire', p: [fx, fy] });
+      for (let i = 0; i < 3; i++) {
+        const ang = 1.2 + i * 2.1, bx = fx + Math.cos(ang) * 3.2, by = fy + Math.sin(ang) * 3.2;
+        const m = at(bx, by, ang + Math.PI / 2);
+        P.bench(kit, m);
+        village.colliders.push(boxOf(m, 1.8, 0.22));
+        ground.blockCircle(bx, by, 1);
+      }
+      const px = cx - inner * 0.45, py = cy + inner * 0.3;
+      P.bannerPole(kit, at(px, py), CLOTHS[2]);
+      village.circles.push({ x: px, z: -py, r: 0.2 });
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + 0.3, lx = cx + Math.cos(ang) * (inner - 0.8), ly = cy + Math.sin(ang) * (inner - 0.8);
+        if (ground.isBlocked(lx, ly)) continue;
+        village.lights.push(P.lanternPost(kit, at(lx, ly, Math.atan2(-Math.cos(ang), Math.sin(ang)))));
+        village.circles.push({ x: lx, z: -ly, r: 0.25 });
+        ground.blockCircle(lx, ly, 0.6);
+      }
+      spots.push({ type: 'commons', p: [cx - 3, cy - 3] });
+      ground.fill(Array.from({ length: 24 }, (_, i) => [cx + Math.cos((i / 24) * Math.PI * 2) * 4.5, cy + Math.sin((i / 24) * Math.PI * 2) * 4.5]), '#d3d0c8', { alpha: 0.6, blur: 3 });
     }
   }
 

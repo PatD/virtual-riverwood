@@ -21,6 +21,9 @@ import { chooseHoles, buildIceFishing } from './world/icefishing.js';
 import { Doors } from './world/doors.js';
 import { placeShops } from './world/shops.js';
 import { Carriages } from './life/carriages.js';
+import { Boats } from './life/boats.js';
+import { buildRiver } from './world/river.js';
+import { startPose } from './world/start.js';
 import { buildCobbles } from './world/cobbles.js';
 import { Interiors } from './world/interiors.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
@@ -109,6 +112,11 @@ async function init() {
   const fishing = buildIceFishing(world, village, chooseHoles(world));
   scene.add(fishing.group);
   commons.spots.push(...fishing.spots);
+  // The Neuse and the River Walk: open water, jetties, bank fishers' stools.
+  const river = buildRiver(world, ground, village, materials);
+  scene.add(river.group);
+  commons.spots.push(...river.spots);
+  world.trail = river.trail;
 
   await step(0.68, 'Planting the pines…');
   const trees = buildVegetation(world, ground, village);
@@ -136,6 +144,7 @@ async function init() {
   await step(0.88, 'Waking the villagers…');
   const life = new Life(scene, world, village, commons.spots, collision, ground);
   const carriages = new Carriages(scene, world, life, materials);
+  const boats = new Boats(scene, world, life, materials, river);
   const doors = new Doors(world, village.homes);
   const interiors = new Interiors(materials, life);
   interiors.shadows = !TOUCH;
@@ -169,7 +178,8 @@ async function init() {
       const spot = findLandingSpot(player.pos.x, player.pos.z, {
         blocked: (x, z, r) => collision.blocked(x, z, r),
         roofAt: (x, z) => collision.roofAt(x, z, 1.2),
-        inside: (x, z) => world.boundaryDistance(x, -z).d > 7,
+        // Inside the wall and never in the river (a raven over the Neuse lands on the bank).
+        inside: (x, z) => world.boundaryDistance(x, -z).d > 7 && !world.inRiver(x, -z, -1.5),
         groundAt: (x, z) => world.groundAt(x, z),
         occupied: (x, z) => { const p = { x, z }; return !!(carriages.pushOut(p, 1) || life.pushOut(p, 1)); },
       });
@@ -189,11 +199,23 @@ async function init() {
   player.onWall = () => {
     if (wallToast <= 0) { hud.flash('The mist is too thick to go any further.'); wallToast = 8; }
   };
+  player.onRiver = () => {
+    if (wallToast <= 0) { hud.flash('The river runs too fast and cold to wade.'); wallToast = 8; }
+  };
+  /** Metres from a layout point to the river's nearer bank (rough beyond 45 m). */
+  const riverDistance = (x, y) => {
+    const R = world.river;
+    if (!R) return Infinity;
+    const q = R.query(x, y);
+    if (q) return Math.max(0, -q.edge);
+    let best = Infinity;
+    for (let i = 0; i < R.n; i += 2) best = Math.min(best, Math.hypot(R.x[i] - x, R.y[i] - y) - Math.max(R.l[i], R.r[i]));
+    return best;
+  };
 
-  // Start beside a commons fire, looking at it.
-  const fire = commons.spots.find((s) => s.type === 'fire') || { p: [0, 0] };
-  const start = [fire.p[0] - 9, fire.p[1] - 6];
-  player.placeAt(start[0], start[1], Math.atan2(-(fire.p[0] - start[0]), (fire.p[1] - start[1])));
+  // Start at the roundabout on Athletic Club Boulevard, looking across the green in its middle.
+  const start = startPose(world, collision);
+  player.placeAt(start.x, start.y, start.facing);
   // Point the camera there now, so the title screen shows the village from the
   // ground rather than from the origin, under the hills.
   player.update(1e-4);
@@ -431,6 +453,7 @@ async function init() {
         if (d > 5.5 || (talk.indoors !== !!inside)) endTalk();
       }
     }
+    river.update(dt);
     // Raven form: wider fish-eye view, a longer sight line and thinner fog up
     // high, the mist wall rising to hide the world's edge, rushing air.
     const flying = player.flying && !inside;
@@ -450,6 +473,7 @@ async function init() {
       // The village carries on outside, measured from the door you came in by.
       const doorPos = new THREE.Vector3(inside.home.door[0], 0, -inside.home.door[1]);
       carriages.update(dt, doorPos);
+      boats.update(dt, doorPos);
       life.hour = atmosphere.hour;
       life.update(dt, doorPos, atmosphere.darkness);
     } else {
@@ -459,6 +483,7 @@ async function init() {
       fogwall.update(dt, scene.fog.color, flying ? (alt + 60) * 1.8 : 0);
       effects.update(dt, camera.position, atmosphere.darkness, scene.fog, atmosphere.weather);
       carriages.update(dt, camera.position);
+      boats.update(dt, camera.position);
       life.hour = atmosphere.hour;
       life.update(dt, camera.position, atmosphere.darkness);
     }
@@ -469,6 +494,7 @@ async function init() {
       if (inside) fd = interiors.fireDistance(camera.position);
       else for (const f of village.fires) fd = Math.min(fd, Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
       sound.setFireDistance(fd);
+      if (frame % 5 === 0) sound.setRiverDistance(inside ? Infinity : riverDistance(player.pos.x, -player.pos.z));
       if (hud.mapOpen && frame % 10 === 0) hud.drawMap(player);
     }
     // Re-cull every 15 frames, or straight away after a jump (fast travel, doors).
@@ -487,7 +513,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { lens, world, village, collision, life, carriages, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { lens, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

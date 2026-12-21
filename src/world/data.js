@@ -4,6 +4,8 @@
 // Layout coordinates are metres with x = east, y = north. In the 3D scene we use
 // X = east, Z = -north, Y = up, so a layout point [x, y] sits at (x, h, -y).
 
+import { RiverPath } from './riverpath.js';
+
 const base = import.meta.env.BASE_URL;
 
 /** Riverwood is gentle Piedmont country; we exaggerate it so walks have some up and down. */
@@ -97,7 +99,39 @@ export class WorldData {
     this.maxY = t.minY + (t.rows - 1) * t.step;
     this.boundary = layout.boundary;
     this.buildIndexes();
+    this.river = layout.river?.pts?.length > 3 ? new RiverPath(layout.river) : null;
+    if (this.river) this.carveRiver();
     this.frozen = this.flattenWater();
+  }
+
+  /**
+   * The Neuse runs too fast to freeze. Cut its channel into the ground: the
+   * water surface sits just under the lower bank, the bed shelves away from
+   * the edges, and the banks slope down to the water.
+   */
+  carveRiver() {
+    const R = this.river, t = this.t;
+    R.setLevels((x, y) => this.rawHeight(x, y));
+    const poly = R.polygon(12);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const i0 = Math.max(0, Math.floor((x0 - t.minX) / t.step)), i1 = Math.min(t.cols - 1, Math.ceil((x1 - t.minX) / t.step));
+    const j0 = Math.max(0, Math.floor((y0 - t.minY) / t.step)), j1 = Math.min(t.rows - 1, Math.ceil((y1 - t.minY) / t.step));
+    const q = {};
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const r = R.query(t.minX + i * t.step, t.minY + j * t.step, q);
+        if (!r || r.edge < -12) continue;
+        const k = j * t.cols + i;
+        const want = r.edge >= 0 ? r.level - 0.6 - 1.8 * Math.min(1, r.edge / 9) : r.level + 0.25 + -r.edge * 0.55;
+        if (want < this.heights[k]) this.heights[k] = want;
+      }
+  }
+
+  /** Is (x, y) in the river (deeper than `margin` metres in from the bank)? */
+  inRiver(x, y, margin = 0) {
+    const r = this.river?.query(x, y, this._rq || (this._rq = {}));
+    return !!r && r.edge > margin;
   }
 
   // ---------- terrain ----------
