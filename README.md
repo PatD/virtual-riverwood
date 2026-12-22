@@ -26,6 +26,8 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 
 A frost dragon sometimes wheels over the village, at most three times in any hour of play. Stand still for a few minutes while it is overhead and it comes down near you to roar and breathe a plume of frost; walk up to it and it takes off again. There is no fighting it.
 
+One magician wanders the village, and only one. He walks the lanes for a few minutes, stopping to throw sparks, spin a whirl of light or send a star up over the rooftops, then vanishes and turns up on another street some minutes later. The star can be seen from a few streets away, if you want to find him. His spells are a small particle simulation with gravity, drag, wind and bouncing (`src/life/magician.js`), drawn in a single call.
+
 On phones and tablets, the left thumb is a joystick (push it to the rim to run) and dragging anywhere on the right looks around. Buttons for Jump and Map sit at the bottom right, and a Use button appears with what it will do (Greet, Enter, Travel, Leave). Phones get a lighter renderer: no shadows, a lower pixel ratio and a shorter draw distance.
 
 ## Run it locally
@@ -198,6 +200,7 @@ src/
     rig.js           instanced, articulated low-poly bodies (people and animals)
     roads.js         walkable graph of the real streets, with A* routing
     life.js          villagers' routines, animals' behaviour, greetings
+    magician.js      the one wandering magician and his spell particles
     carriages.js     horse-drawn coaches, carts and sleighs on the streets
 test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch)
 ```

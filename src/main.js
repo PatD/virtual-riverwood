@@ -17,6 +17,7 @@ import { buildPlaza } from './world/plaza.js';
 import { Collision } from './world/collision.js';
 import { Effects } from './world/effects.js';
 import { Life } from './life/life.js';
+import { Magician } from './life/magician.js';
 import { Player } from './player.js';
 import { RavenLens, findLandingSpot } from './raven.js';
 import { HUD } from './ui/hud.js';
@@ -163,6 +164,9 @@ async function init() {
   const doors = new Doors(world, village.homes);
   const interiors = new Interiors(materials, life);
   interiors.shadows = !TOUCH;
+  // One wandering magician, somewhere out there (made last so nobody else changes places).
+  const magician = (life.magician = new Magician(scene, life));
+  effects.magic = magician.light;
 
   const player = new Player(camera, canvas, world, collision);
   const hud = new HUD(world, waystones);
@@ -254,6 +258,16 @@ async function init() {
     wingbeat(d, amp) { sound.dragonWing(d, amp); },
     thud(d) { sound.thud(d); },
     fled(d) { if (d < 60) hud.flash('The dragon beats its great wings and takes to the sky.', 3); },
+  };
+  // ---- the magician ----
+  let lightsSeen = false;
+  magician.on = {
+    spell(name, d) { if (!inside && started) sound.spell(name, d); },
+    burst(d) {
+      if (inside || !started) return;
+      sound.starburst(d);
+      if (!lightsSeen && d > 40) { lightsSeen = true; hud.flash('Strange lights break over the rooftops.', 4); }
+    },
   };
   /** Typing DRAGON (in capitals) calls it down beside you. */
   function summonDragon() {
@@ -587,6 +601,12 @@ async function init() {
       boats.update(dt, camera.position);
       life.hour = atmosphere.hour;
       life.update(dt, camera.position, atmosphere.darkness);
+      const w = atmosphere.weather;
+      magician.updateMagic(dt, {
+        darkness: atmosphere.darkness, fogDensity: scene.fog.density,
+        wind: [w.windDir.x * w.windSpeed * 0.12, w.windDir.y * w.windSpeed * 0.12], // sheltered between the houses
+        scale: renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))),
+      });
     }
     if (started) {
       hud.update(dt, player, atmosphere.hour, weather);
@@ -620,7 +640,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { streetSigns, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { streetSigns, magician, effects, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

@@ -264,6 +264,8 @@ function quadIdle(pose, t, seed, graze) {
   pose.earR = [0, 0, -Math.sin(t * 1.1 + seed) * 0.2];
 }
 
+const POSES = { walk: humanWalk, idle: humanIdle, talk: humanTalk };
+
 // ---------------------------------------------------------------- Life
 
 export class Life {
@@ -276,6 +278,7 @@ export class Life {
     this.rand = mulberry32(2026);
     this.time = 0;
     this.hour = 10; // set each frame from the sky clock
+    this.magician = null; // the one Magician, once main.js has made him
     this.onNotice = null; // (agent, distance) when someone first looks your way
     this.graph = new RoadGraph(world.layout.roads);
 
@@ -769,7 +772,10 @@ export class Life {
       if (d2 < 100) { this.notice(a, dt, camX, camZ, Math.sqrt(d2)); if (d2 < 49 && a.behavior !== 'driver') near.push(a); }
       else a.lookAmt = 0;
     }
-    this.crowds.human.draw(visHumans);
+    // The magician has a figure of his own; everyone else shares one.
+    const mage = this.magician?.agent;
+    this.crowds.human.draw(mage ? visHumans.filter((a) => a !== mage) : visHumans);
+    this.magician?.draw(visHumans.includes(mage));
     this.visibleHumans = visHumans;
 
     // ---- animals ----
@@ -793,6 +799,7 @@ export class Life {
   }
 
   updateHuman(a, dt, t, night, camX, camZ) {
+    if (a.behavior === 'magician') { this.magician.step(a, dt, t, camX, camZ, POSES); return; }
     const pose = a.pose;
     if (a.listening > 0) {
       a.listening -= dt;
@@ -1230,7 +1237,7 @@ export class Life {
     if (a.spot?.kind === 'river') return 'River fisher';
     if (a.spot?.kind === 'fountain') return 'Fisher at the fountain';
     if (a.behavior === 'hiker') return 'Walker on the River Walk';
-    return { shoveller: 'Neighbour', sweeper: 'Shopkeeper', woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter' }[a.role] || 'Villager';
+    return { shoveller: 'Neighbour', sweeper: 'Shopkeeper', woodcutter: 'Woodcutter', vendor: 'Merchant', sitter: 'Villager', kid: 'Child', villager: 'Villager', knight: 'Knight of the Watch', archer: 'Archer of the Watch', fisher: 'Ice fisher', driver: 'Carter', magician: 'Wandering magician' }[a.role] || 'Villager';
   }
 
   firesNear(x, z, r) {
