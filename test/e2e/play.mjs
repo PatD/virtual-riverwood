@@ -51,7 +51,7 @@ const movedFrom = ([from, d]) => Math.hypot(riverwood.player.pos.x - from[0], ri
 const desktop = [
   ['walks', async (page) => {
     await page.click('#enter');
-    await until(page, 'the mouse is captured', () => !!document.pointerLockElement);
+    await until(page, 'the mouse is captured', () => riverwood.player.active);
     const from = await where(page);
     await page.keyboard.down('KeyS');
     await until(page, 'they have walked two metres', movedFrom, [from, 2]);
@@ -95,7 +95,7 @@ const desktop = [
     await until(page, 'the journal opens', () => riverwood.panel.name === 'journal');
     if (!/Shops visited\s*1 of/i.test(await page.innerText('#panel'))) throw new Error('the shop is not in the journal');
     await page.keyboard.press('KeyJ');
-    await until(page, 'the journal closes', () => !riverwood.panel.open);
+    await until(page, 'the journal closes and the walk goes on', () => !riverwood.panel.open && riverwood.player.active);
   }],
   ['takes a photograph', async (page) => {
     await page.keyboard.press('KeyP');
@@ -104,7 +104,7 @@ const desktop = [
     await page.mouse.up();
     await until(page, 'the postcard is printed', () => riverwood.panel.name === 'photo-print');
     await page.click('#panel button:has-text("Put the camera away")');
-    await until(page, 'the camera is away', () => !riverwood.photo.active && !riverwood.panel.open);
+    await until(page, 'the camera is away', () => !riverwood.photo.active && !riverwood.panel.open && riverwood.player.active);
   }],
   ['changes a setting', async (page) => {
     await page.evaluate(() => document.exitPointerLock());
