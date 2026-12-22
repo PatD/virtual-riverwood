@@ -86,9 +86,8 @@ const desktop = [
     await until(page, 'the door offers to open', () => document.getElementById('prompt').textContent.includes('Enter'));
     await page.keyboard.press('KeyE');
     await until(page, `they are inside ${title}`, (t) => riverwood.inside?.info.title === t, title);
-    await page.waitForTimeout(1500); // the whiteout clears
-    await page.evaluate(() => riverwood.goOutside());
-    await until(page, 'they are outdoors again', () => !riverwood.inside);
+    // The door does nothing until the whiteout has cleared, so keep trying it.
+    await until(page, 'they are outdoors again', () => { riverwood.goOutside(); return !riverwood.inside; });
     await page.waitForTimeout(1000);
   }],
   ['finds the shop in the journal', async (page) => {
