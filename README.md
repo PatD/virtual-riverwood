@@ -86,6 +86,10 @@ People, horses, deer, goats, dogs and carriages are solid, and so are fences, be
 
 Sixteen horse-drawn carriages work the real streets: covered coaches behind a pair, carts loaded with barrels, logs or sacks, and sleighs on runners (`src/life/carriages.js`). Each has a carter on the bench, keeps to the right of the road, follows it round every bend and pulls up rather than run you down. More horses stand tied outside the shops and in yards, and a few small herds graze loose in the open ground.
 
+## Birds
+
+Cardinals (he is scarlet, she is buff with a red crest), sparrows, blue jays and crows live in the village all winter (`src/life/birds.js`). They sit on roof ridges, fence rails and street signs and feed on open snow in the yards and round the fountain. Walk up to them and they flush together and settle somewhere else nearby; left alone, they look about, peck, hop and move on now and then. Flocks of blackbirds or crows cross the sky by day. Each kind has a soft call that fades with distance, and they go quiet and tuck their heads in at night. All of them share one instanced figure and the villagers' shader, and only flocks close enough to see are moved or drawn.
+
 ## Hills
 
 Riverwood's real relief is gentle, so the terrain exaggerates it: real heights are multiplied by 1.76 and up to 5.6 m of rolling hills are added on top. Height lookups follow the exact triangles of the terrain mesh, so posts, steps, roads and people meet the snow. Both numbers are `TERRAIN` in `src/world/data.js`.
@@ -200,6 +204,7 @@ src/
     rig.js           instanced, articulated low-poly bodies (people and animals)
     roads.js         walkable graph of the real streets, with A* routing
     life.js          villagers' routines, animals' behaviour, greetings
+    birds.js         songbirds and crows on roofs, fences and signs, and passing flocks
     magician.js      the one wandering magician and his spell particles
     carriages.js     horse-drawn coaches, carts and sleighs on the streets
 test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch)

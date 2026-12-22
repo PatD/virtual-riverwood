@@ -65,6 +65,7 @@ export class Village {
     this.platforms = []; // walkable tops {x, z, hx, hz, yaw, top}: door steps
     this.stats = { hip: 0, wings: 0, dormers: [], logEnds: 0, stoneHalls: [], boulders: 0 }; // what got built, for tests and debugging
     this.chimneys = []; // smoke emitters (Vector3)
+    this.perches = []; // where birds can sit {kind, a, b}: roof ridges, fence rails, sign tops (scene coords)
     this.lights = []; // lantern positions (Vector3)
     this.homes = []; // {door: [x, y] layout, inside: [x, y], building}
     this.labels = []; // {x, y, name}
@@ -282,11 +283,13 @@ export class Village {
     }
 
     // ---- chimney ----
+    const stacks = []; // where they stand along the ridge
     if (kind !== 'shed') {
       const nCh = kind === 'hall' ? Math.max(2, Math.round(w / 18)) : 1;
       for (let i = 0; i < nCh; i++) {
         const xx = nCh === 1 ? (rand() < 0.5 ? -1 : 1) * w * (0.15 + rand() * 0.2) : -w / 2 + (w * (i + 0.5)) / nCh;
         const zz = (rand() < 0.5 ? -1 : 1) * d * 0.12;
+        stacks.push(xx);
         const top = ridgeY + 1.0;
         const h = top - wallTop + 1;
         kit.box('stone', 0.95, h, 0.95, M(root, xx, wallTop - 1 + h / 2, zz), stoneTint);
@@ -294,6 +297,14 @@ export class Village {
         kit.box('snow', 1.0, 0.08, 0.25, M(root, xx, top + 0.12, zz + 0.4), '#ffffff');
         this.chimneys.push(new THREE.Vector3(xx, top + 0.3, zz).applyMatrix4(root));
       }
+    }
+
+    // Birds sit along the ridge's snow cap, clear of the chimneys and carved ends.
+    const crest = hip ? roofLen / 2 - hd : roofLen / 2 - 0.7;
+    const span = crest > 0.5 ? clearSpan(crest, stacks) : null;
+    if (span) {
+      const y = ridgeY + (hip ? 0.6 : slabT + 0.32);
+      this.perches.push({ kind: 'roof', a: new THREE.Vector3(span[0], y, 0).applyMatrix4(root), b: new THREE.Vector3(span[1], y, 0).applyMatrix4(root) });
     }
 
     // ---- door(s) ----
@@ -814,7 +825,7 @@ export class Village {
       // A garden fence behind the house
       const s = pickSide(), span = s.axis === 'z' ? w : d;
       const { m, lay } = sideFrame(s, 0, 5.5 + rand() * 2);
-      if (ok(lay)) { P.fence(kit, m, span + 2, rand, this.groundAt); this.colliders.push(boxOf(m, span + 2)); }
+      if (ok(lay)) { this.perches.push(...P.fence(kit, m, span + 2, rand, this.groundAt)); this.colliders.push(boxOf(m, span + 2)); }
     }
     if (rand() < 0.08) {
       const s = pickSide();
@@ -829,6 +840,16 @@ const _v = new THREE.Vector3(), _u = new THREE.Vector3();
 export function circleAt(m, r) {
   _v.set(0, 0, 0).applyMatrix4(m);
   return { x: _v.x, z: _v.z, r };
+}
+/** The longest stretch of a ridge from -half to half that keeps `gap` metres from every chimney, or null. */
+export function clearSpan(half, stacks, gap = 0.9) {
+  let best = null, from = -half;
+  for (const x of [...stacks].sort((p, q) => p - q).concat(half + gap)) {
+    const to = Math.min(half, x - gap);
+    if (to - from > (best ? best[1] - best[0] : 0.5)) best = [from, to];
+    from = Math.max(from, x + gap);
+  }
+  return best;
 }
 /** A thin box along the local X axis of m, `len` long (a fence or a bench). */
 export function boxOf(m, len, half = 0.12) {

@@ -383,6 +383,8 @@ export function buildStreetSigns(world, ground, village) {
     timber(kit, atlas, post, 0.14, 0.14, capY, capY + 0.05, tint);
     kit.extrude('sign', [[-0.13, 0], [0.13, 0], [0, 0.1]], 0.2, post.clone().multiply(mat4(0, capY + 0.05, 0)), tint);
     kit.box('snow', 0.12, 0.05, 0.22, post.clone().multiply(mat4(0, capY + 0.12, 0, 0, 0, 0)), '#ffffff');
+    const tip = V(0, capY + 0.15, 0).applyMatrix4(post);
+    village.perches?.push({ kind: 'sign', a: tip, b: tip });
     // Field stones packed round the foot of the post.
     const foot = mat4(s.x, ground0, -s.y);
     for (let k = 0; k < 7; k++) {

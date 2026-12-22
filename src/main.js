@@ -29,6 +29,7 @@ import { chooseHoles, buildIceFishing } from './world/icefishing.js';
 import { Doors } from './world/doors.js';
 import { placeShops } from './world/shops.js';
 import { Carriages } from './life/carriages.js';
+import { Birds } from './life/birds.js';
 import { Boats } from './life/boats.js';
 import { buildRiver } from './world/river.js';
 import { startPose } from './world/start.js';
@@ -161,6 +162,7 @@ async function init() {
   const life = new Life(scene, world, village, commons.spots, collision, ground);
   const carriages = new Carriages(scene, world, life, materials);
   const boats = new Boats(scene, world, life, materials, river);
+  const birds = new Birds(scene, world, village, collision, ground, { density: TOUCH ? 0.25 : 0.42 });
   const doors = new Doors(world, village.homes);
   const interiors = new Interiors(materials, life);
   interiors.shadows = !TOUCH;
@@ -189,6 +191,8 @@ async function init() {
     e.preventDefault();
     toggleSound();
   });
+  birds.onCall = (kind, d, pan) => sound.bird(kind, d, pan);
+  birds.onFlush = (kind, d, n) => sound.flutter(d, n);
   player.onStep = (run) => sound.step(run);
   // Walking into people, animals and carts: they push back, and people speak up.
   player.movers = (p, r) => carriages.pushOut(p, r) || life.pushOut(p, r);
@@ -528,7 +532,7 @@ async function init() {
   let lensAmt = 0; // 0 on foot, 1 as a raven
   let cullR = CULL;
   const shadowFocus = new THREE.Vector3();
-  const frustum = new THREE.Frustum(), sunward = new THREE.Vector3();
+  const frustum = new THREE.Frustum(), sunward = new THREE.Vector3(), birdSide = new THREE.Vector3();
   let lastFrame = 0;
   const loop = () => {
     // Behind the title and pause screens, a gentle pace is plenty and lets the computer rest.
@@ -601,6 +605,10 @@ async function init() {
       boats.update(dt, camera.position);
       life.hour = atmosphere.hour;
       life.update(dt, camera.position, atmosphere.darkness);
+      birds.update(dt, camera.position, {
+        darkness: atmosphere.darkness, snow: atmosphere.weather.snow, frustum, people: life.visibleHumans,
+        quiet: !started || controls.paused, right: birdSide.setFromMatrixColumn(camera.matrixWorld, 0),
+      });
       const w = atmosphere.weather;
       magician.updateMagic(dt, {
         darkness: atmosphere.darkness, fogDensity: scene.fog.density,
@@ -640,7 +648,7 @@ async function init() {
   loop();
 
   // Handy for debugging in the console.
-  window.riverwood = { streetSigns, magician, effects, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+  window.riverwood = { birds, streetSigns, magician, effects, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
 }
 
 init().catch((e) => {

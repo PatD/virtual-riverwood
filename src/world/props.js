@@ -58,9 +58,10 @@ export function groundOffset(m, groundAt, x, z = 0) {
 
 export function fence(kit, m, len, rand, groundAt = null) {
   // Split-rail fence along local +X. Each post is set into the ground where it
-  // stands, and the rails follow the slope between posts.
+  // stands, and the rails follow the slope between posts. Returns the top
+  // rails, as places for birds to sit.
   const n = Math.max(1, Math.round(len / 2.4));
-  const posts = [];
+  const posts = [], rails = [];
   for (let i = 0; i <= n; i++) {
     const x = -len / 2 + (len * i) / n, y = groundOffset(m, groundAt, x);
     posts.push([x, y]);
@@ -69,12 +70,14 @@ export function fence(kit, m, len, rand, groundAt = null) {
   }
   for (let i = 0; i < n; i++) {
     const [x0, y0] = posts[i], [x1, y1] = posts[i + 1];
+    rails.push({ kind: 'fence', a: new THREE.Vector3(x0 + 0.2, y0 + (y1 - y0) * (0.2 / (x1 - x0)) + 1.04, 0).applyMatrix4(m), b: new THREE.Vector3(x1 - 0.2, y1 - (y1 - y0) * (0.2 / (x1 - x0)) + 1.04, 0).applyMatrix4(m) });
     const L = Math.hypot(x1 - x0, y1 - y0), roll = Math.atan2(y1 - y0, x1 - x0);
     for (const h of [0.5, 0.95]) {
       kit.box('wood', L, 0.1, 0.08, M(m, (x0 + x1) / 2, (y0 + y1) / 2 + h, 0, 0, 0, roll), '#8c7864');
       kit.box('snow', L, 0.04, 0.09, M(m, (x0 + x1) / 2, (y0 + y1) / 2 + h + 0.07, 0, 0, 0, roll), SNOW);
     }
   }
+  return rails;
 }
 
 export function cart(kit, m, rand) {
