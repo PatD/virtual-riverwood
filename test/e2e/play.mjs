@@ -25,6 +25,8 @@ async function until(page, what, fn, arg) {
 /** Draw a frame about once every two seconds; the rest of the game keeps its pace. */
 const drawSeldom = () => {
   const { renderer } = riverwood, draw = renderer.render;
+  const seen = window.robot = { frames: 0, draws: [] };
+  (function count() { seen.frames++; requestAnimationFrame(count); })();
   let from = -Infinity, done = -Infinity;
   renderer.render = (...a) => {
     const now = performance.now();
@@ -32,9 +34,18 @@ const drawSeldom = () => {
     else if (now - from > 50) return; // not part of the frame being drawn
     draw.apply(renderer, a);
     done = performance.now();
+    seen.draws.push(Math.round(done - now));
   };
 };
 const where = (page) => page.evaluate(() => riverwood.player.pos.toArray());
+/** What the page was up to when a step got stuck. */
+const state = (page) => Promise.race([
+  page.evaluate(() => {
+    const { player, controls, renderer } = riverwood;
+    return JSON.stringify({ ...robot, locked: document.pointerLockElement?.id, active: player.active, held: controls.held, at: player.pos.toArray(), moving: player.vel.toArray(), programs: renderer.info.programs.length, clock: Math.round(performance.now()) });
+  }).catch((e) => e.message),
+  new Promise((r) => { setTimeout(r, 15_000, 'the page does not answer'); }),
+]);
 const movedFrom = ([from, d]) => Math.hypot(riverwood.player.pos.x - from[0], riverwood.player.pos.z - from[2]) > d;
 
 const desktop = [
@@ -174,6 +185,7 @@ async function play(browser, url, name, steps, options) {
     return true;
   } catch (e) {
     console.error(`✗ ${name}: ${step}\n  ${e.message}${errors.length ? `\n  In the page: ${errors.join('\n')}` : ''}`);
+    console.error(`  State: ${await state(page)}`);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/${name}.png`, timeout: 30_000 }).catch(() => {});
     return false;
