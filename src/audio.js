@@ -165,11 +165,11 @@ export class Soundscape {
     src.start(t); src.stop(t + 0.3);
   }
 
-  /** A raven's call: two hoarse, falling "kraa"s. */
-  caw() {
+  /** A raven's call: two hoarse, falling "kraa"s. Crows use it too, further off (`out`) and in threes. */
+  caw(out = this.master, calls = 2) {
     if (!this.ctx || !this.enabled) return;
     const ctx = this.ctx;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < calls; i++) {
       const t = ctx.currentTime + i * 0.32;
       const o = ctx.createOscillator(); o.type = 'sawtooth';
       o.frequency.setValueAtTime(520 - i * 30, t);
@@ -183,9 +183,72 @@ export class Soundscape {
       g.gain.exponentialRampToValueAtTime(0.32, t + 0.03);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
       o.connect(f1); o.connect(f2); rough.connect(rg).connect(f1);
-      f1.connect(g); f2.connect(g); g.connect(this.master);
+      f1.connect(g); f2.connect(g); g.connect(out);
       o.start(t); o.stop(t + 0.3); rough.start(t); rough.stop(t + 0.3);
     }
+  }
+
+  /**
+   * A bird calling `dist` metres away, `pan` -1 (left) to 1 (right). Cardinals
+   * whistle, sparrows chip, jays scream and crows caw, all kept soft.
+   */
+  bird(kind, dist = 20, pan = 0) {
+    if (!this.ctx || !this.enabled) return;
+    const level = Math.max(0, 1 - dist / (kind === 'crow' ? 220 : 110)) ** 1.5;
+    if (level < 0.02) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = level * (kind === 'crow' ? 0.3 : 1);
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.7;
+      out.connect(p).connect(this.master);
+    } else out.connect(this.master);
+    if (kind === 'crow') { this.caw(out, 2 + Math.floor(Math.random() * 2)); return; }
+    /** One note sliding from f0 to f1 Hz. */
+    const note = (at, len, f0, f1, vol, type = 'sine') => {
+      const o = ctx.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(f0, t + at);
+      o.frequency.exponentialRampToValueAtTime(f1, t + at + len);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(vol, t + at + Math.min(0.03, len * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
+      o.connect(g).connect(out);
+      o.start(t + at); o.stop(t + at + len + 0.02);
+    };
+    const pitch = 0.94 + Math.random() * 0.12;
+    if (kind === 'cardinal') {
+      // "Cheer, cheer, cheer", then sometimes a run of quick "birdie"s.
+      const n = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < n; i++) note(i * 0.46, 0.38, 4000 * pitch, 1900 * pitch, 0.05);
+      if (Math.random() < 0.6) for (let i = 0; i < 5; i++) note(n * 0.46 + i * 0.17, 0.12, 1900 * pitch, 3000 * pitch, 0.045);
+    } else if (kind === 'jay') {
+      for (let i = 0; i < 2; i++) note(i * 0.34, 0.24, 2900 * pitch, 2200 * pitch, 0.014, 'sawtooth');
+    } else {
+      // Sparrows: a scatter of short chips from the whole row.
+      const n = 3 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < n; i++) { const f = 3400 + Math.random() * 1500; note(i * 0.13 + Math.random() * 0.06, 0.06, f, f * (0.75 + Math.random() * 0.4), 0.032); }
+    }
+  }
+
+  /** Small wings going up all at once: a quick soft patter of air. */
+  flutter(dist = 5, count = 1) {
+    if (!this.ctx || !this.enabled) return;
+    const level = Math.max(0, 1 - dist / 25) * Math.min(1, 0.5 + count * 0.1);
+    if (level < 0.03) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = this.noiseSource();
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    for (let i = 0; i < 9; i++) {
+      const at = t + i * 0.065;
+      g.gain.exponentialRampToValueAtTime(0.2 * level * (1 - i / 10), at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.01 * level, at + 0.06);
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.66);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t); src.stop(t + 0.7);
   }
 
   /** Rushing air while flying: level 0 (on the ground) to 1 (diving fast). */
