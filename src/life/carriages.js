@@ -11,6 +11,7 @@ import { RoadGraph } from './roads.js';
 
 const DRIVABLE = ['residential', 'secondary', 'tertiary', 'service', 'unclassified'];
 const SPEED = 3.1; // m/s, a steady walk
+const TROT = 6; // m/s with a passenger who has somewhere to be
 const KEEP_RIGHT = 1.3; // metres right of the centre line
 const HORSE_AHEAD = 3.3; // metres from carriage centre to horse centre
 const SHOW = 240; // metres: beyond this the carriage is hidden (it still moves)
@@ -44,6 +45,23 @@ export class Track {
     dx /= dl; dy /= dl;
     // Right of travel is (dy, -dx).
     return [a[0] + (b[0] - a[0]) * f + dy * this.keepRight, a[1] + (b[1] - a[1]) * f - dx * this.keepRight, dx, dy];
+  }
+
+  /** [x, y] averaged over a carriage's length either side of s, so corners are rounded, not cut. */
+  smooth(s, half = 2.4) {
+    let x = 0, y = 0;
+    for (let i = -4; i <= 4; i++) { const p = this.at(s + (i / 4) * half); x += p[0]; y += p[1]; }
+    return [x / 9, y / 9];
+  }
+
+  /** The centre line from distance s to the end, for joining the next route onto. */
+  tail(s) {
+    const { pts, cum } = this;
+    s = Math.max(0, Math.min(this.length, s));
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] <= s) i++;
+    const f = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+    return [[pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f], ...pts.slice(i)];
   }
 }
 
@@ -154,6 +172,7 @@ export class Carriages {
     const roads = world.layout.roads.filter((r) => DRIVABLE.includes(r.t));
     this.graph = new RoadGraph(roads);
     this.nodes = this.graph.nodes.map((n, i) => i).filter((i) => this.graph.comp[i] === this.graph.mainComp && world.insideBoundary(this.graph.nodes[i].x, this.graph.nodes[i].y));
+    this.open = new Set(this.nodes); // corners inside the mist
     this.group = new THREE.Group();
     this.group.name = 'carriages';
     scene.add(this.group);
@@ -199,7 +218,7 @@ export class Carriages {
     }
     const driver = this.life.addDriver();
 
-    const c = { type, obj, wheels, horses, driver, track: null, s: 0, wheelSpin: 0, phase: r() * 10, wait: 0, seatY: type === 'sleigh' ? 1.06 : 1.55, seatZ: type === 'coach' ? 0.75 : type === 'wagon' ? 1.0 : 0.55 };
+    const c = { type, obj, wheels, horses, driver, track: null, s: 0, speed: 0, shuffle: 0, hold: 0, rider: false, bound: null, wheelSpin: 0, phase: r() * 10, wait: 0, seatY: type === 'sleigh' ? 1.06 : 1.55, seatZ: type === 'coach' ? 0.75 : type === 'wagon' ? 1.0 : 0.55 };
     // Start somewhere along a fresh route, not all at the route's beginning.
     this.newRoute(c, this.nodes[Math.floor(r() * this.nodes.length)]);
     if (c.track) c.s = r() * c.track.length * 0.7;
@@ -212,14 +231,50 @@ export class Carriages {
       const to = this.nodes[Math.floor(r() * this.nodes.length)];
       const A = G.nodes[from], B = G.nodes[to];
       if (Math.hypot(A.x - B.x, A.y - B.y) < 250) continue;
-      const path = G.route(from, to);
-      if (!path || path.length < 2) continue;
-      c.track = new Track(path);
-      c.end = to;
-      c.s = 0;
-      return;
+      if (this.join(c, from, to, tries < 8)) return;
     }
     c.track = null;
+  }
+
+  /**
+   * Carry on from the end of the present track (at node `from`) to node `to`,
+   * without a jump. `onward` refuses a route that starts by turning back.
+   */
+  join(c, from, to, onward = true) {
+    const G = this.graph, old = c.track;
+    const P = old?.pts.at(-1), Q = old?.pts.at(-2);
+    const joined = P && Math.hypot(P[0] - G.nodes[from].x, P[1] - G.nodes[from].y) < 1;
+    const back = joined && onward ? G.nodes[from].edges.find((e) => Math.hypot(G.nodes[e.to].x - Q[0], G.nodes[e.to].y - Q[1]) < 1)?.to ?? -1 : -1;
+    const path = G.route(from, to, 20000, { allow: (id) => this.open.has(id), notFirst: back });
+    if (!path || path.length < 2) return false;
+    if (joined) {
+      const s0 = Math.max(0, c.s - 8);
+      c.track = new Track([...old.tail(s0), ...path.slice(1)]);
+      c.s -= s0;
+    } else { c.track = new Track(path); c.s = 0; }
+    c.end = to;
+    return true;
+  }
+
+  /** Head for the corner nearest (x, y) from wherever this carriage is now. True if there is a way. */
+  goTo(c, x, y) {
+    if (!c.track) return false;
+    const G = this.graph;
+    let to = -1, best = Infinity;
+    for (const id of this.nodes) { const n = G.nodes[id], d = (n.x - x) ** 2 + (n.y - y) ** 2; if (d < best) { best = d; to = id; } }
+    // Leave the present road at the first corner far enough ahead to turn at.
+    const { pts, cum } = c.track;
+    for (let i = 1; i < pts.length; i++) {
+      if (cum[i] < c.s + HORSE_AHEAD + 5) continue;
+      const at = G.nodes.findIndex((n) => Math.hypot(n.x - pts[i][0], n.y - pts[i][1]) < 0.6);
+      if (at < 0) continue;
+      if (at === to) { c.track = new Track(pts.slice(0, i + 1)); c.end = to; return true; }
+      const whole = c.track;
+      c.track = new Track(pts.slice(0, i + 1));
+      if (this.join(c, at, to)) return true;
+      c.track = whole;
+    }
+    return false;
   }
 
   /** Push the player's circle (p, radius r) out of any carriage body. Returns the carriage hit. */
@@ -244,14 +299,22 @@ export class Carriages {
       // Where the lead horse is, to check the way ahead is clear of the player.
       const head = c.track.at(c.s + HORSE_AHEAD + 1.2);
       const toCam = Math.hypot(head[0] - cam.x, -head[1] - cam.z);
-      const blocked = toCam < 3.2;
-      const speed = blocked ? 0 : SPEED * (c.wait > 0 ? 0.4 : 1);
+      const blocked = (toCam < 3.2 && !c.rider) || c.hold > 0;
+      c.hold = Math.max(0, (c.hold || 0) - dt);
       c.wait = blocked ? 1.5 : Math.max(0, c.wait - dt);
+      // Ease up to a walk or a trot, and pull up quickly.
+      const want = blocked ? 0 : (c.rider ? TROT : SPEED) * (c.wait > 0 ? 0.4 : 1);
+      c.speed = want < c.speed ? Math.max(want, c.speed - 9 * dt) : Math.min(want, c.speed + 2 * dt);
+      const speed = c.speed;
       c.s += speed * dt;
-      if (c.s >= c.track.length - HORSE_AHEAD - 2) { this.newRoute(c, c.end); continue; }
+      if (c.s >= c.track.length - HORSE_AHEAD - 2) {
+        if (c.rider && c.bound) { c.bound = null; c.hold = 6; c.onArrive?.(); }
+        this.newRoute(c, c.end);
+        if (!c.track) continue;
+      }
 
-      const [x, y] = c.track.at(c.s);
-      const back = c.track.at(c.s - 1.4), front = c.track.at(c.s + 1.4);
+      const [x, y] = c.track.smooth(c.s);
+      const back = c.track.smooth(c.s - 1.4), front = c.track.smooth(c.s + 1.4);
       const fx = front[0] - back[0], fy = front[1] - back[1];
       const yaw = Math.atan2(fx, -fy); // scene: forward = (sin yaw, cos yaw) in (x, z)
       const gB = W.heightAt(back[0], back[1]), gF = W.heightAt(front[0], front[1]);
@@ -264,11 +327,12 @@ export class Carriages {
       for (const w of c.wheels) w.rotation.x = c.wheelSpin;
 
       // Horses walk ahead along the road, so they lead it round bends.
-      const hs = c.track.at(c.s + HORSE_AHEAD), hb = c.track.at(c.s + HORSE_AHEAD - 0.9), hf = c.track.at(c.s + HORSE_AHEAD + 0.9);
-      const hyaw = Math.atan2(hf[0] - hb[0], -(hf[1] - hb[1]));
+      const hs = c.track.smooth(c.s + HORSE_AHEAD, 1.6), hb = c.track.smooth(c.s + HORSE_AHEAD - 0.9, 1.6), hf = c.track.smooth(c.s + HORSE_AHEAD + 0.9, 1.6);
+      const hdx = hf[0] - hb[0], hdy = hf[1] - hb[1], hl = Math.hypot(hdx, hdy) || 1;
+      const hyaw = Math.atan2(hdx, -hdy);
       c.phase += dt * speed * 2.3;
       for (const { agent, side } of c.horses) {
-        const ax = hs[0] + hs[3] * side, ay = hs[1] - hs[2] * side;
+        const ax = hs[0] + (hdy / hl) * side, ay = hs[1] - (hdx / hl) * side;
         agent.pos.set(ax, W.heightAt(ax, ay), -ay);
         agent.yaw = hyaw;
         agent.walking = speed > 0.1;
@@ -278,7 +342,10 @@ export class Carriages {
       // Driver on the bench, reins in hand.
       const d = c.driver;
       if (d) {
-        const seat = new THREE.Vector3(0, c.seatY, c.seatZ).applyEuler(c.obj.rotation).add(c.obj.position);
+        // They shuffle over when someone climbs up beside them.
+        const over = c.rider && c.type !== 'sleigh' ? -0.36 : 0;
+        c.shuffle += (over - c.shuffle) * Math.min(1, dt * 4);
+        const seat = new THREE.Vector3(c.shuffle, c.seatY, c.seatZ).applyEuler(c.obj.rotation).add(c.obj.position);
         d.pos.set(seat.x, seat.y + 0.09 - 0.95 * d.size, seat.z);
         d.yaw = yaw;
         if (near) d.hidden.delete('*'); else d.hidden.add('*');

@@ -10,7 +10,7 @@
 // back to the pause screen instead of leaving you stuck.
 
 const KEY_ALIASES = {
-  KeyE: ['e'], KeyM: ['m'], KeyR: ['r'], KeyT: ['t'], KeyV: ['v'], Escape: ['Escape', 'Esc'],
+  KeyE: ['e'], KeyJ: ['j'], KeyM: ['m'], KeyP: ['p'], KeyR: ['r'], KeyT: ['t'], KeyV: ['v'], Escape: ['Escape', 'Esc'],
 };
 
 /** Normalise a KeyboardEvent to a `code` string, falling back to `key`. */
@@ -64,30 +64,51 @@ export class Controls {
    * @param {Record<string, () => void>} o.actions  extra key actions while walking, by code
    * @param {() => boolean} [o.canOpenMap]  false while the map makes no sense (indoors)
    * @param {Record<string, () => void>} [o.words]  words typed in capitals, such as DRAGON
+   * @param {import('./ui/panel.js').Panel} [o.panel]  settings, journal and the like, laid over the walk
+   * @param {(code: string) => boolean} [o.intercept]  photo mode: true if it took the key
    */
-  constructor({ canvas, player, hud, onPause, actions, canOpenMap = () => true, words = {} }) {
-    Object.assign(this, { canvas, player, hud, onPause, actions, canOpenMap });
+  constructor({ canvas, player, hud, onPause, actions, canOpenMap = () => true, words = {}, panel = null, intercept = () => false }) {
+    Object.assign(this, { canvas, player, hud, onPause, actions, canOpenMap, intercept });
+    this.panel = panel || { open: false };
+    if (panel) {
+      // Opened while walking, a panel frees the pointer and closing it takes the
+      // pointer back; opened from the pause screen it just closes again.
+      panel.onOpen = () => {
+        this.resume = this.active && (this.player.active || this.hud.mapOpen);
+        if (this.hud.mapOpen) this.hud.closeMap();
+        if (document.pointerLockElement) document.exitPointerLock();
+      };
+      panel.onClose = () => { if (this.resume) this.player.lock(); this.resume = false; };
+    }
     this.words = new TypedWords(words);
     this.active = false; // true once the player has entered the village
     this.travelling = false;
     hud.onTravel = (stone) => this.travel(stone);
     window.addEventListener('keydown', (e) => this.onKey(e));
     document.addEventListener('pointerlockchange', () => this.onLockChange());
-    document.addEventListener('pointerlockerror', () => { if (this.active && !this.hud.mapOpen) this.onPause(); });
+    document.addEventListener('pointerlockerror', () => { if (this.active && !this.held) this.onPause(); });
   }
 
+  /** The map or a panel is open over the walk, which stands still meanwhile. */
+  get held() { return this.hud.mapOpen || this.panel.open; }
+
   get paused() {
-    return this.active && !this.player.active && !this.hud.mapOpen && !this.travelling;
+    return this.active && !this.player.active && !this.held && !this.travelling;
   }
 
   onLockChange() {
-    if (!this.active || this.player.active || this.hud.mapOpen || this.travelling) return;
+    if (!this.active || this.player.active || this.held || this.travelling) return;
     this.onPause();
   }
 
   onKey(e) {
     if (!this.active || e.repeat) return;
     const code = keyOf(e);
+    if (this.panel.open) {
+      // The journal's own key closes it again; Esc works even if the panel lost focus.
+      if (code === 'Escape' || (code === 'KeyJ' && this.panel.name === 'journal')) { e.preventDefault(); this.panel.close(); }
+      return;
+    }
     if (this.hud.mapOpen) {
       if (code === 'KeyM' || code === 'Escape') { e.preventDefault(); this.closeMap(); }
       const i = digitIndex(code);
@@ -95,6 +116,7 @@ export class Controls {
       return;
     }
     if (!this.player.active || this.travelling) return;
+    if (this.intercept(code)) { e.preventDefault(); return; }
     // A capital letter that is part of a word being typed (the R in DRAGON)
     // doesn't also fire its key's action.
     if (this.words.key(e.key)) return;

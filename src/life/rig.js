@@ -337,7 +337,7 @@ export function quadrupedParts(o) {
     { name: 'body', parent: null, pivot: [0, y, 0], geo: bodyGeometry(bodyL, bodyH, bodyW) },
     { name: 'neck', parent: 'body', pivot: [0, bodyH * 0.2, bodyL * 0.42], geo: neckGeometry(neckL, neckW) },
     { name: 'head', parent: 'neck', pivot: [0, neckL, 0], geo: snoutGeometry(headL, headH, headW) },
-    { name: 'tail', parent: 'body', pivot: [0, bodyH * 0.35, -bodyL / 2], geo: tailGeometry(tailL, tuft || mane) },
+    { name: 'tail', parent: 'body', pivot: [0, bodyH * 0.35, -bodyL / 2], geo: tailGeometry(tailL, tuft || mane, mane ? 1.05 : 0) },
   ];
   if (ears) {
     for (const [n, s] of [['earL', 1], ['earR', -1]]) {
@@ -387,12 +387,14 @@ function snoutGeometry(L, H, W) {
   return mergeSimple([skull, muzzle, nose, jaw]);
 }
 
-/** A tail trailing back (-Z) from its root: a hairy switch for horses, a brush or a stub for the rest. */
-function tailGeometry(L, hairy) {
+/** A tail trailing back (-Z) from its root: a hairy switch for horses, a brush or a stub for the rest. `hang` lets it down (radians). */
+function tailGeometry(L, hairy, hang = 0) {
   const tail = pivotCyl(hairy ? 0.09 : 0.025, hairy ? 0.05 : 0.045, L, 0, -L / 2, 0, { seg: 8 });
-  tail.rotateX(-Math.PI / 2);
+  tail.rotateX(Math.PI / 2);
   const tip = pivotBall(hairy ? 0.09 : 0.035, hairy ? 0.09 : 0.035, hairy ? 0.06 : 0.04, 0, 0, -L, Math.PI, 8);
-  return mergeSimple([tail, tip]);
+  const g = mergeSimple([tail, tip]);
+  if (hang) g.rotateX(-hang);
+  return g;
 }
 
 /**

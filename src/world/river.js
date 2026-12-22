@@ -240,7 +240,11 @@ export function buildRiver(world, ground, village, materials) {
     spots.push({ type: 'fishing', kind: 'river', jetty: true, p: [sx, sy], hole: at(endLat - 4, 0.3), level: top });
     // Where a boat ties up: alongside, upstream of the jetty.
     const [tx, ty] = at(endLat + 2.5, -(wid / 2 + 1.3));
-    jetties.push({ x: tx, y: ty, level: p.level, top, along: Math.atan2(p.ty, p.tx) });
+    jetties.push({
+      x: tx, y: ty, level: p.level, top, along: Math.atan2(p.ty, p.tx),
+      shore: at(startLat + 2.5), // on the bank at its landward end
+      clear: endLat - 3, // metres left of the river's middle where a boat passes its far end
+    });
   }
 
   const props = kit.build(materials, { castShadow: true });

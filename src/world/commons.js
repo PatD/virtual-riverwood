@@ -97,7 +97,9 @@ export function buildCommons(world, ground, village, materials) {
         if (!ground.isBlocked(x, y) && world.insideBoundary(x, y)) {
           // Arm reaches toward the road
           const yaw = Math.atan2(-dx * side, dy * side);
-          village.lights.push(P.lanternPost(kit, at(x, y, yaw)));
+          const post = at(x, y, yaw);
+          village.lights.push(P.lanternPost(kit, post));
+          village.posts.push(post);
           village.circles.push({ x, z: -y, r: 0.25 });
           ground.blockCircle(x, y, 0.6);
         }

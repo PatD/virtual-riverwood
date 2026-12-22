@@ -118,6 +118,28 @@ export class Effects {
     scene.add(this.flames);
   }
 
+  /**
+   * A great fire: a wide, tall stand of flames around p, burning only while the
+   * returned object is visible. Drawn with the campfires' own material.
+   */
+  blaze(scene, p, { radius = 0.9, height = 1.6, count = 60 } = {}) {
+    const pos = new Float32Array(count * 3), seed = new Float32Array(count), scale = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * radius, up = 1 - r / radius;
+      pos.set([p.x + Math.cos(a) * r, p.y + Math.random() * height * (0.2 + 0.8 * up), p.z + Math.sin(a) * r], i * 3);
+      seed[i] = Math.random();
+      scale[i] = 1.1 + up * 1.2;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+    geo.setAttribute('scale', new THREE.BufferAttribute(scale, 1));
+    geo.boundingSphere = new THREE.Sphere(p.clone(), radius + height + 4);
+    const pts = new THREE.Points(geo, this.flames.material);
+    scene.add(pts);
+    return pts;
+  }
+
   update(dt, cam, darkness, fog, weather, frustum = null) {
     this.time += dt;
     this.flameUniforms.time.value = this.time;
@@ -190,12 +212,14 @@ export class Effects {
       const light = this.lights[used];
       light.position.copy(c[1]);
       light.position.y += 0.3;
-      light.distance = c[2] === 1 ? 16 : 11;
+      const great = c[1].great; // the Yule bonfire
+      if (great) light.position.y += 1.2;
+      light.distance = great ? 32 : c[2] === 1 ? 16 : 11;
       if (frustum && !lightInView(frustum, light.position, light.distance)) continue; // lights nothing you can see
       used++;
       light.color.set(0xffa050);
       const flicker = 0.85 + Math.sin(this.time * 13 + i * 3) * 0.08 + Math.sin(this.time * 29 + i) * 0.06;
-      const base = c[2] === 1 ? 6 : 3.5 * darkness;
+      const base = great ? 22 : c[2] === 1 ? 6 : 3.5 * darkness;
       light.intensity = base * flicker * (0.4 + darkness * 0.8);
     }
     for (let i = used; i < this.lights.length; i++) this.lights[i].intensity = 0;

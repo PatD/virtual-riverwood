@@ -11,6 +11,7 @@ export class Soundscape {
     let saved = null;
     try { saved = localStorage.getItem(SOUND_STORE); } catch { /* private mode */ }
     this.enabled = saved !== 'off';
+    this.volume = 1; // 0..1, from the settings menu
     this.onChange = null;
     this.fireLevel = 0;
   }
@@ -19,7 +20,7 @@ export class Soundscape {
     if (this.ctx) return;
     const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
     this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? 0.8 : 0;
+    this.master.gain.value = this.level;
     this.master.connect(ctx.destination);
 
     // Shared noise buffer (2 s of pink-ish noise)
@@ -524,6 +525,38 @@ export class Soundscape {
     }
   }
 
+  /** Struck bells: a ring flown through, or a course finished. */
+  bells(notes, gap = 0.09, loud = 0.12) {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    notes.forEach((f, i) => {
+      const at = ctx.currentTime + i * gap;
+      for (const [k, v, len] of [[1, 1, 1.1], [2.76, 0.35, 0.5]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = f * k;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(loud * v, at + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+        o.connect(g).connect(this.master);
+        o.start(at); o.stop(at + len + 0.05);
+      }
+    });
+  }
+
+  /** A camera's shutter: two soft clicks. */
+  shutter() {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    for (const wait of [0, 0.07]) {
+      const t = ctx.currentTime + wait, n = this.noiseSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      bp.type = 'bandpass'; bp.frequency.value = wait ? 2100 : 3200; bp.Q.value = 1.5;
+      g.gain.setValueAtTime(0.5, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      n.connect(bp).connect(g).connect(this.master);
+      n.start(t); n.stop(t + 0.06);
+    }
+  }
+
   startMusic() {
     const ctx = this.ctx;
     const bus = ctx.createGain(); bus.gain.value = 0.05;
@@ -570,10 +603,21 @@ export class Soundscape {
     return conv;
   }
 
+  get level() { return this.enabled ? 0.8 * this.volume : 0; }
+
+  fade() {
+    if (this.ctx) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.1);
+  }
+
+  setVolume(v) {
+    this.volume = Math.min(1, Math.max(0, v));
+    this.fade();
+  }
+
   /** Mute or unmute everything (fades over a tenth of a second). Works before start() too. */
   setEnabled(on) {
     this.enabled = !!on;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.enabled ? 0.8 : 0, this.ctx.currentTime, 0.1);
+    this.fade();
     try { localStorage.setItem(SOUND_STORE, this.enabled ? 'on' : 'off'); } catch { /* private mode */ }
     this.onChange?.(this.enabled);
     return this.enabled;

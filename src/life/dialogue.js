@@ -53,6 +53,7 @@ export function opening(npc, ctx) {
       'Still wandering about? Ask away.', `Twice in one ${part === 'night' ? 'night' : 'day'}. People will talk.`,
     ], r);
   }
+  if (ctx.yule && npc.role !== 'magician' && r() < 0.45) return pick(YULE_HELLO[npc.role === 'kid' ? 'kid' : 'any'], r);
   if (npc.role === 'kid') return pick(['Hi! Are you new? You talk funny.', 'Do you want to see how far I can throw?', 'I am not supposed to talk to strangers. But hello.'], r);
   if (npc.role === 'knight' || npc.role === 'archer') return pick(['Halt. Ah, a traveller. Speak, then.', 'Keep to the lanes after dark. What do you need?', `${part === 'night' ? 'Late to be out' : 'Quiet watch so far'}. Something on your mind?`], r);
   if (npc.role === 'magician') return pick(['Ah. You followed the lights. Most folk walk the other way.', 'Stand a little to the left, friend. Sparks do not look where they are going.', 'You can see me? Good. Some days I am not certain of it myself.'], r);
@@ -60,6 +61,18 @@ export function opening(npc, ctx) {
   const hello = { morning: ['Morning.', 'Good morning to you.', 'Up early, are we?'], afternoon: ['Afternoon.', 'Good day.', 'Hail, traveller.'], evening: ['Evening.', 'Good evening, friend.', 'Getting dark already.'], night: ['Out late, are you?', 'Evening. Or morning, nearly.', "Can't sleep either?"] }[part];
   return `${pick(hello, r)} ${pick(['What can I do for you?', 'Need something?', 'You look like you have a question.', 'Cold one, isn\'t it?'], r)}`;
 }
+
+// Said only in Yule week, while the decorations are up.
+const YULE_HELLO = {
+  any: ['Glad Yule to you, friend!', 'A good Yule! Have you been to the fire yet?', 'Glad Yule! Warm hands and a full table to you.'],
+  kid: ['Glad Yule! Did you see the straw goat? It is HUGE.', 'Glad Yule! I am allowed to stay up for the bonfire.'],
+};
+const YULE_NEWS = [
+  'We lit the Yule fire near the fountain. It burns until the week is out.',
+  'Every door on {street} has its wreath up. Ours is the straightest.',
+  'The candles on the steps are for anyone still out on the road.',
+  'Somebody has to guard the straw goat. The young ones have ideas about it.',
+];
 
 function weatherWords(w = {}) {
   if ((w.snow || 0) > 0.6) return ['Snow is coming down hard. Mind the drifts on the side lanes.', 'Look at it come down. We will be digging out the doors by morning.'];
@@ -99,7 +112,7 @@ export function reply(npc, topic, ctx) {
       evening: ['Lamps are lit. The tavern will be full soon.', 'People are heading home for supper.'],
       night: ['Most folk are abed. Just the Watch and the owls now.', 'The tavern keeps late hours. Everything else is shut.'],
     }[part];
-    let s = `${pick(weatherWords(ctx.weather), r)} ${pick(time, r)}`;
+    let s = `${pick(weatherWords(ctx.weather), r)} ${pick(ctx.yule && r() < 0.6 ? YULE_NEWS : time, r)}`;
     if (ctx.shop && ctx.shop.closesSoon) s += ' We close soon, mind.';
     return fill(s);
   }

@@ -6,10 +6,10 @@ import { mulberry32 } from './data.js';
 // fringe where it meets the drifts. Garden paths from each door to the street
 // and the footpaths get a looser stone path pressed into dark earth.
 
-const STREET_WIDTH = { secondary: 8, primary: 9, tertiary: 7.2, residential: 5.6, unclassified: 4.8, service: 3.6 };
-const PATH_WIDTH = { footway: 1.7, cycleway: 1.9, path: 1.4 };
+export const STREET_WIDTH = { secondary: 8, primary: 9, tertiary: 7.2, residential: 5.6, unclassified: 4.8, service: 3.6 };
+export const PATH_WIDTH = { footway: 1.7, cycleway: 1.9, path: 1.4 };
 const FRINGE = 0.35; // metres of feathered edge each side
-const LIFT = 0.07; // metres above the snow, to stay clear of it
+export const LIFT = 0.07; // metres above the snow, to stay clear of it
 const SAMPLE = 2; // metres between cross-sections
 export const WOBBLE = 0.03; // hand-laid drift, as a share of the street's width
 

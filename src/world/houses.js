@@ -67,6 +67,7 @@ export class Village {
     this.chimneys = []; // smoke emitters (Vector3)
     this.perches = []; // where birds can sit {kind, a, b}: roof ridges, fence rails, sign tops (scene coords)
     this.lights = []; // lantern positions (Vector3)
+    this.posts = []; // where the street lantern posts stand (Matrix4), for hanging things on
     this.homes = []; // {door: [x, y] layout, inside: [x, y], building}
     this.labels = []; // {x, y, name}
     this.fires = []; // campfire positions (Vector3)
@@ -408,7 +409,7 @@ export class Village {
         // storeys, and where its door and ground-floor windows are.
         const dp = new THREE.Vector3(0, 0, 0).applyMatrix4(this.faceFrame(new THREE.Matrix4(), dr.side.axis, dr.side.sign, dr.along, 0, w, d));
         const room = { w, d, levels, door: { x: dp.x, z: dp.z }, windows: groundWindows, wings: wings ? wings.length - 1 : 0 };
-        this.homes.push({ door: doorLayout, building: b, kind, road: [lane[0], lane[1]], shops: dr.shops || null, doorIndex: i, room });
+        this.homes.push({ door: doorLayout, building: b, kind, road: [lane[0], lane[1]], shops: dr.shops || null, doorIndex: i, room, front: dr.front });
       }
     }
     if (b.name && !b.part && !b.lidarOnly) this.labels.push({ x: (b.school || b).c[0], y: (b.school || b).c[1], name: b.name });
@@ -712,7 +713,7 @@ export class Village {
       this.lights.push(P.wallLantern(kit, M(f, dw / 2 + 0.55, dh - 0.1, 0.0)));
     }
     const out = new THREE.Vector3(0, 0, 1.8).applyMatrix4(this.faceFrame(new THREE.Matrix4(), side.axis, side.sign, along, 0, w, d));
-    return { side, along, width: dw, out };
+    return { side, along, width: dw, out, front: { m: f, w: dw, h: dh } }; // the wall frame at the sill, +Z outward
   }
 
   windowRow(kit, root, axis, sign, span, depth, y, doors, shutterTint, kind, rand, record = null) {

@@ -52,11 +52,13 @@
 
     <div id="hud" hidden>
       <div id="compass"><div id="compass-strip"></div><div id="compass-tick"></div></div>
+      <div id="race" hidden></div>
       <div id="location"></div>
       <div id="prompt"></div>
       <div id="speech"></div>
       <div id="crosshair"></div>
       <div id="toast"></div>
+      <div id="found" role="status"></div>
       <div id="corner">
         <canvas id="minimap" aria-label="Minimap"></canvas>
         <div id="clock"><span id="clock-time"></span><span id="clock-weather"></span></div>
@@ -67,6 +69,19 @@
     <button id="sound" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute (V)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg>
     </button>
+
+    <div id="photo" hidden>
+      <div class="frame"></div>
+      <p class="hint"></p>
+      <div class="photo-buttons">
+        <button type="button" data-photo="out" aria-label="Zoom out">−</button>
+        <button type="button" data-photo="shoot" aria-label="Take the picture"></button>
+        <button type="button" data-photo="in" aria-label="Zoom in">+</button>
+        <button type="button" data-photo="leave">Done</button>
+      </div>
+    </div>
+
+    <div id="panel" hidden></div>
 
     <button id="update" type="button" hidden>New version ready. <b>Load it</b></button>
 
@@ -82,6 +97,7 @@
         <button type="button" data-act="raven">Fly</button>
         <button type="button" data-act="jump">Jump</button>
         <button type="button" data-act="map">Map</button>
+        <button type="button" data-act="menu" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       </div>
     </div>
 
@@ -93,6 +109,11 @@
         <div id="loading"><div id="loading-bar"></div></div>
         <p id="loading-text">Gathering the snow…</p>
         <button id="enter" disabled>Enter the village</button>
+        <div id="title-links">
+          <button type="button" id="open-settings">Settings</button>
+          <button type="button" id="open-journal" hidden>Journal</button>
+          <button type="button" id="open-photo" hidden>Take a photo</button>
+        </div>
         <p id="weather-note" class="note"></p>
         <p id="offline-note" class="note"></p>
         <dl class="controls touch-only">
@@ -101,6 +122,7 @@
           <div><dt>Use</dt><dd>Greet, enter, travel</dd></div>
           <div><dt>Map</dt><dd>Map and travel</dd></div>
           <div><dt>Fly</dt><dd>Fly as a raven, look to climb</dd></div>
+          <div><dt>Menu</dt><dd>Pause, journal, photos</dd></div>
         </dl>
         <dl class="controls desk-only">
           <div><dt>W A S D</dt><dd>Walk</dd></div>
@@ -108,8 +130,10 @@
           <div><dt>Space</dt><dd>Jump</dd></div>
           <div><dt>R</dt><dd>Fly as a raven / land</dd></div>
           <div><dt>Mouse</dt><dd>Look around</dd></div>
-          <div><dt>E</dt><dd>Greet, enter a door</dd></div>
+          <div><dt>E</dt><dd>Greet, enter, ride, read</dd></div>
           <div><dt>M</dt><dd>Map and travel</dd></div>
+          <div><dt>J</dt><dd>Journal</dd></div>
+          <div><dt>P</dt><dd>Take a photo</dd></div>
           <div><dt>T</dt><dd>Pass the time</dd></div>
           <div><dt>V</dt><dd>Mute / unmute sound</dd></div>
           <div><dt>Esc</dt><dd>Pause</dd></div>
