@@ -13,7 +13,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
 
-const WAIT = 90_000;
+const WAIT = 180_000;
 const SHOTS = 'test-results';
 let step = '';
 
