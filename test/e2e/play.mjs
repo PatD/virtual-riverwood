@@ -6,8 +6,9 @@
 //   npm run e2e -- desktop                  just one of them
 //   URL=https://... npm run e2e             against a site that is already up
 //
-// The browser draws without a graphics card, so the picture is small and slow;
-// every step waits for a result rather than for a time.
+// The browser draws without a graphics card, which can take seconds a frame, so
+// the picture is small and drawn only now and then while the game runs on.
+// Every step waits for a result rather than for a time.
 import { mkdirSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
@@ -17,10 +18,22 @@ const SHOTS = 'test-results';
 let step = '';
 
 async function until(page, what, fn, arg) {
-  try { await page.waitForFunction(fn, arg, { timeout: WAIT, polling: 200 }); } catch (e) {
+  try { await Promise.race([page.waitForFunction(fn, arg, { timeout: WAIT, polling: 200 }), page.waitForEvent('pageerror', { timeout: 0 }).then((e) => { throw e; })]); } catch (e) {
     throw new Error(/Timeout/.test(e.message) ? `gave up waiting until ${what}` : e.message);
   }
 }
+/** Draw a frame about once every two seconds; the rest of the game keeps its pace. */
+const drawSeldom = () => {
+  const { renderer } = riverwood, draw = renderer.render;
+  let from = -Infinity, done = -Infinity;
+  renderer.render = (...a) => {
+    const now = performance.now();
+    if (now - done > 2000) from = now;
+    else if (now - from > 50) return; // not part of the frame being drawn
+    draw.apply(renderer, a);
+    done = performance.now();
+  };
+};
 const where = (page) => page.evaluate(() => riverwood.player.pos.toArray());
 const movedFrom = ([from, d]) => Math.hypot(riverwood.player.pos.x - from[0], riverwood.player.pos.z - from[2]) > d;
 
@@ -150,6 +163,7 @@ async function play(browser, url, name, steps, options) {
     step = 'loads';
     await page.goto(url);
     await until(page, 'the village is ready', () => window.riverwood && !document.getElementById('enter').disabled);
+    await page.evaluate(drawSeldom);
     console.log(`✓ ${name}: ${step}`);
     for (const [title, fn] of steps) {
       step = title;
