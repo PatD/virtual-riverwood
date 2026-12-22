@@ -61,7 +61,7 @@ The minimap in the bottom-right corner turns with you, so the way you're facing 
 
 **The journal** (`src/journal.js`, J) fills itself in: streets walked, shops visited, birds spotted, sights seen, stories read, rides taken and your fastest raven ring flight. It lives in the browser too, so it is there next time on the same device and nowhere else.
 
-**Photo mode** (`src/photo.js`, P) stops the world, clears the screen and lets you frame and zoom, then prints the picture as a postcard to save, with the street's name on it.
+**Photo mode** (`src/photo.js`, P) clears the screen and lets you walk, frame and zoom, then prints the picture as a postcard to save, with the street's name on it.
 
 ## Rides and the raven's rings
 

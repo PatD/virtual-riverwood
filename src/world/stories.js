@@ -46,11 +46,21 @@ export function storyPlaces(world, river) {
   return out;
 }
 
-/** The nearest point on any street or path to (x, y): [x, y]. */
-function nearestWay(world, x, y) {
-  let best = null, bd = Infinity;
+/** Street and path segments passing within `reach` of (x, y): [[a, b], ...]. */
+function waysNear(world, x, y, reach) {
+  const out = [];
   for (const r of world.layout.roads) for (let i = 0; i < r.pts.length - 1; i++) {
-    const a = r.pts[i], b = r.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1];
+    const a = r.pts[i], b = r.pts[i + 1];
+    if (Math.max(a[0], b[0]) > x - reach && Math.min(a[0], b[0]) < x + reach && Math.max(a[1], b[1]) > y - reach && Math.min(a[1], b[1]) < y + reach) out.push([a, b]);
+  }
+  return out;
+}
+
+/** The nearest point on any of `ways` to (x, y): [x, y]. */
+function nearestWay(ways, x, y) {
+  let best = null, bd = Infinity;
+  for (const [a, b] of ways) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
     const p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - x, p[1] - y);
     if (d < bd) { bd = d; best = p; }
@@ -60,6 +70,7 @@ function nearestWay(world, x, y) {
 
 /** Clear ground for a marker near (x, y), a few steps off a street or path and turned to face it. */
 export function findStand(world, ground, circles, x, y) {
+  const ways = waysNear(world, x, y, 160);
   let best = null, bs = Infinity;
   for (let r = 0; r <= 60; r += 2) {
     if (r > bs) break; // nothing further out can beat it
@@ -69,7 +80,7 @@ export function findStand(world, ground, circles, x, y) {
       if (world.boundaryDistance(px, py).d < 12 || world.inRiver(px, py, -1.5)) continue;
       if ([[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => ground.isBlocked(px + a, py + b))) continue;
       if (circles.some((c) => Math.hypot(c.x - px, -c.z - py) < c.r + 1.6)) continue;
-      const way = nearestWay(world, px, py);
+      const way = nearestWay(ways, px, py);
       const score = r + Math.abs(way.d - 6) * 1.5;
       if (score < bs) { bs = score; best = { x: px, y: py, face: way.p }; }
     }
