@@ -41,6 +41,7 @@ import { TOPICS, opening, reply } from './life/dialogue.js';
 import { doorOpen, nextOpening, formatHour, hoursFor } from './world/hours.js';
 import { getWeather, describe } from './weather.js';
 import { registerSW } from 'virtual:pwa-register';
+import { Updates, keepChecking } from './updates.js';
 
 const $ = (id) => document.getElementById(id);
 const bar = $('loading-bar'), text = $('loading-text'), enter = $('enter'), title = $('title');
@@ -82,8 +83,17 @@ window.addEventListener('resize', () => {
 
 // Offline support: the service worker caches the whole site after the first visit.
 const offlineNote = $('offline-note');
+const updateButton = $('update');
+const updates = new Updates({
+  reload: () => window.location.reload(),
+  offer: () => { updateButton.hidden = false; },
+});
+updateButton.addEventListener('click', () => window.location.reload());
+$('version').textContent = `Version ${__VERSION__}`;
 registerSW({
   immediate: true,
+  onNeedReload: () => updates.ready(),
+  onRegisteredSW: (_url, registration) => keepChecking(registration, updates),
   onOfflineReady() { offlineNote.textContent = 'Saved for offline play. Riverwood will load without a connection next time.'; },
 });
 if (!navigator.onLine) offlineNote.textContent = 'Playing offline.';
@@ -509,7 +519,7 @@ async function init() {
 
   enter.addEventListener('click', () => {
     if (!started) hud.flash(describe(weather), 4);
-    started = true;
+    started = updates.walking = true;
     controls.active = true;
     sound.start();
     title.classList.add('hidden');

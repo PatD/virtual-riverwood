@@ -1,7 +1,18 @@
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// The commit being built, shown on the title screen. It also makes every merge a
+// new build, so every merge reaches people who have the site cached.
+function version() {
+  const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
+  let commit = process.env.COMMIT_REF; // set by Netlify
+  try { commit ||= execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* not a git checkout */ }
+  return `${commit ? commit.slice(0, 7) : 'local'} · ${day}`;
+}
+
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version()) },
   base: './',
   build: {
     target: 'es2022',
@@ -34,6 +45,11 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        // A new version takes over as soon as it has downloaded. The plugin only turns
+        // these on by itself when it also injects the registration; without them the
+        // new version waits until every Riverwood tab is closed.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],

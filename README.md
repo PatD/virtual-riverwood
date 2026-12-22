@@ -102,7 +102,11 @@ On load the game asks [Open-Meteo](https://open-meteo.com/) (free, no API key) f
 
 ## Offline play
 
-The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the ~1.8 MB of map and terrain. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app. Updates download quietly the next time you're online.
+The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the ~1.8 MB of map and terrain. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app.
+
+### How updates reach visitors
+
+Every merge to `main` makes a new build, stamped with its commit (shown at the foot of the title screen, so you can check what you're looking at). Someone who has visited before starts on their saved copy while the new one downloads; the page then reloads itself if they're still on the title screen. If they're already walking, a "New version ready" button appears instead, since a reload would send them back to the start. Pages left open check hourly and whenever they come back into view, and a walk left for over 30 minutes just reloads. The rules are in `src/updates.js`. Offline play is unaffected: the saved copy is replaced only once the new one has fully downloaded, and unchanged map files aren't downloaded again.
 
 ## Map data
 
@@ -176,6 +180,7 @@ src/
     mapart.js        shared map drawing: roads, homes, water, waystone glyphs
     touch.js         joystick, look-drag and buttons for phones and tablets
   audio.js           synthesised wind, footsteps, fire and music (Web Audio)
+  updates.js         when to switch to a newly published version
   weather.js         live conditions from Open-Meteo, cached for offline visits
   world/
     data.js          loads baked data; height, boundary and street lookups

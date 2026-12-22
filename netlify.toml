@@ -8,7 +8,9 @@
 [[headers]]
   for = "/data/*"
   [headers.values]
-    Cache-Control = "public, max-age=86400"
+    # These names never change, so always ask whether the file has (a tiny 304 if not).
+    # Otherwise a new build could run against yesterday's map.
+    Cache-Control = "public, max-age=0, must-revalidate"
 
 [[headers]]
   for = "/assets/*"
