@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs && node scripts/bake-buildings.mjs",
     "bake-buildings": "node scripts/bake-buildings.mjs",
+    "restore-sources": "node scripts/restore-sources.mjs",
     "test": "vitest run",
     "bake-trees": "node scripts/bake-trees.mjs"
   },

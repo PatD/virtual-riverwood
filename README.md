@@ -141,6 +141,15 @@ node scripts/bake-data.mjs --offline               # re-bake the streets and ter
 npm run bake-trees                                 # trees only (run after bake-data)
 ```
 
+### Our own copy of the sources
+
+The downloads behind the map are saved in [`sources/`](sources/README.md), with where each came from and what its licence asks, so the map can be rebuilt if a service disappears. The lidar (about 180 MB) is kept apart as `riverwood-lidar.tar`. To rebuild with no network:
+
+```bash
+npm run restore-sources -- path/to/riverwood-lidar.tar   # fills .cache/ and checks every file
+node scripts/bake-data.mjs --offline && npm run bake-trees && npm run bake-buildings
+```
+
 ### Trees
 
 Every tree stands where a real one does. Two sources go into `trees.bin`:
