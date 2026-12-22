@@ -26,6 +26,8 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 
 A frost dragon sometimes wheels over the village, at most three times in any hour of play. Stand still for a few minutes while it is overhead and it comes down near you to roar and breathe a plume of frost; walk up to it and it takes off again. There is no fighting it.
 
+One magician wanders the village, and only one. He walks the lanes for a few minutes, stopping to throw sparks, spin a whirl of light or send a star up over the rooftops, then vanishes and turns up on another street some minutes later. The star can be seen from a few streets away, if you want to find him. His spells are a small particle simulation with gravity, drag, wind and bouncing (`src/life/magician.js`), drawn in a single call.
+
 On phones and tablets, the left thumb is a joystick (push it to the rim to run) and dragging anywhere on the right looks around. Buttons for Jump and Map sit at the bottom right, and a Use button appears with what it will do (Greet, Enter, Travel, Leave). Phones get a lighter renderer: no shadows, a lower pixel ratio and a shorter draw distance.
 
 ## Run it locally
@@ -57,6 +59,10 @@ A walk begins on the paved ring round the fountain in the Athletic Club Boulevar
 ## Going indoors
 
 Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. Every real business inside the walls has a front door of its own with a hanging sign carrying its real name and an emblem of its trade, so a strip like the Food Lion plaza has a row of doors along its front, one per shop, in the order they stand. Doors go on the side of the street in the business's address, even when a back lane or car park runs closer (`frontagePoint` in `src/world/shops.js`). A business with no mapped building (the credit union, for one) gets a small shop built where the listing is, facing the street (`src/world/shops.js`, signs in `src/world/signs.js`). The schools are great halls. The trade mapping lives in `src/world/businesses.js`.
+
+## The entrance sign
+
+Where Athletic Club Boulevard meets Pritchard Road, a carved timber board reading RIVERWOOD hangs between two posts on the median, under a small shingled roof on a dry-stone footing (`src/world/entrance.js`). It is carved on both faces and has lanterns that light at dusk. Its spot is worked out from the two mapped carriageways, and its lettering shares the street signs' carved wood texture.
 
 ## Cobbled streets
 
@@ -179,6 +185,7 @@ src/
     fogwall.js       animated curtains of mist along the boundary
     meshkit.js       tiny procedural modelling kit (merged, world-UV boxes etc.)
     textures.js      procedural log, plank, stone, thatch and snow textures
+    entrance.js      the carved RIVERWOOD sign at Pritchard Road
     houses.js        one Nordic house per real footprint (door faces the street)
     props.js         woodpiles, barrels, carts, fences, stalls, wells, lanterns
     commons.js       market in the plaza, campfires and wells on the commons
@@ -198,6 +205,7 @@ src/
     roads.js         walkable graph of the real streets, with A* routing
     life.js          villagers' routines, animals' behaviour, greetings
     birds.js         songbirds and crows on roofs, fences and signs, and passing flocks
+    magician.js      the one wandering magician and his spell particles
     carriages.js     horse-drawn coaches, carts and sleighs on the streets
 test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch)
 ```

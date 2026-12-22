@@ -14,6 +14,7 @@ export class Effects {
     this.time = 0;
     this.buildSmoke(scene);
     this.buildFlames(scene);
+    this.magic = null; // the magician's staff: { x, y, z, color, pulse, distance }
     this.lights = [];
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight(0xffa050, 0, 14, 1.6);
@@ -171,7 +172,19 @@ export class Effects {
     }
     cands.sort((a, b) => a[0] - b[0]);
     let used = 0;
-    for (let i = 0; i < this.lights.length; i++) {
+    // The magician's staff borrows the first light while he is near.
+    const M = this.magic;
+    if (M && M.pulse > 0 && (M.x - cam.x) ** 2 + (M.z - cam.z) ** 2 < 80 * 80) {
+      const light = this.lights[0];
+      light.position.set(M.x, M.y, M.z);
+      light.distance = M.distance;
+      if (!frustum || lightInView(frustum, light.position, light.distance)) {
+        used = 1;
+        light.color.copy(M.color);
+        light.intensity = M.pulse * (0.4 + darkness * 0.8);
+      }
+    }
+    for (let i = 0; i < this.lights.length && used < this.lights.length; i++) {
       const c = cands[i];
       if (!c || c[0] > 80 * 80) break;
       const light = this.lights[used];
@@ -180,6 +193,7 @@ export class Effects {
       light.distance = c[2] === 1 ? 16 : 11;
       if (frustum && !lightInView(frustum, light.position, light.distance)) continue; // lights nothing you can see
       used++;
+      light.color.set(0xffa050);
       const flicker = 0.85 + Math.sin(this.time * 13 + i * 3) * 0.08 + Math.sin(this.time * 29 + i) * 0.06;
       const base = c[2] === 1 ? 6 : 3.5 * darkness;
       light.intensity = base * flicker * (0.4 + darkness * 0.8);

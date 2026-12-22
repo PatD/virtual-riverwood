@@ -465,6 +465,65 @@ export class Soundscape {
     this.flap(0.9 * level);
   }
 
+  // ---- the magician ----
+
+  /** A spell gathering: a rising shimmer of small bells, over a rush of air for the whirl and the sparks. */
+  spell(kind, dist = 10) {
+    if (!this.ctx || !this.enabled) return;
+    const level = Math.max(0, 1 - dist / 70) ** 1.5;
+    if (level < 0.01) return;
+    const ctx = this.ctx, t = ctx.currentTime + 0.3;
+    const root = { embers: 392, whirl: 523, star: 440 }[kind] || 440;
+    const scale = [1, 1.125, 1.333, 1.5, 1.778, 2, 2.25, 2.667, 3];
+    for (let i = 0; i < 16; i++) {
+      const at = t + i * 0.19 + Math.random() * 0.08;
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.value = root * scale[Math.min(scale.length - 1, Math.floor((i / 16) * 6 + Math.random() * 3))];
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.07 * level, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.8);
+      o.connect(g).connect(this.master);
+      o.start(at); o.stop(at + 0.85);
+    }
+    if (kind === 'star') return;
+    const n = this.noiseSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(500, t);
+    bp.frequency.linearRampToValueAtTime(kind === 'embers' ? 3200 : 1500, t + 3);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22 * level, t + 1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.8);
+    n.connect(bp).connect(g).connect(this.master);
+    n.start(t); n.stop(t + 3.9);
+  }
+
+  /** The magician's star breaking overhead: a soft thump, then falling glitter. */
+  starburst(dist = 20) {
+    if (!this.ctx || !this.enabled) return;
+    const level = Math.max(0, 1 - dist / 320) ** 1.5;
+    if (level < 0.01) return;
+    const ctx = this.ctx, t = ctx.currentTime + dist / 340; // sound takes its time
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(130, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.3);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.4 * level, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    o.connect(g).connect(this.master);
+    o.start(t); o.stop(t + 0.5);
+    for (let i = 0; i < 18; i++) {
+      const at = t + 0.1 + Math.random() * 1.6;
+      const b = ctx.createOscillator(), bg = ctx.createGain();
+      b.frequency.value = 1800 + Math.random() * 3000;
+      bg.gain.setValueAtTime(0.0001, at);
+      bg.gain.exponentialRampToValueAtTime(0.03 * level, at + 0.005);
+      bg.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+      b.connect(bg).connect(this.master);
+      b.start(at); b.stop(at + 0.22);
+    }
+  }
+
   startMusic() {
     const ctx = this.ctx;
     const bus = ctx.createGain(); bus.gain.value = 0.05;
