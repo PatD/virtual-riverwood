@@ -11,7 +11,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // registered from src/main.js
-      includeAssets: ['icons/*.png'],
+      includeAssets: ['favicon.ico', 'icons/*.{png,svg}'],
       manifest: {
         name: 'Riverwood · A Winter Walk',
         short_name: 'Riverwood',
