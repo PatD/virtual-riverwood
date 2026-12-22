@@ -3,12 +3,14 @@ import { MeshKit, mat4 } from './meshkit.js';
 import { mulberry32 } from './data.js';
 import { weather } from './textures.js';
 import { roundabout } from './start.js';
+import { buildEntrance, ENTRANCE_PANEL } from './entrance.js';
 
 // Street signs: a weathered timber post at every street corner (none on the
 // roundabout) carrying two carved name boards, one laid along each street,
 // stacked like an ordinary street sign. The names are cut into the wood:
 // every board's lettering is painted into one shared atlas along with a
-// height field, so the grooves catch the light through a normal map.
+// height field, so the grooves catch the light through a normal map. The big
+// entrance sign (entrance.js) has its board in the same atlas.
 
 const STREETS = new Set(['residential', 'secondary', 'tertiary', 'unclassified', 'primary']);
 const HALF_WIDTH = { secondary: 4, primary: 4.5, tertiary: 3.6, residential: 2.8, unclassified: 2.4 };
@@ -116,8 +118,8 @@ function noise1(seed) {
   return (t) => { const i = Math.floor(t) & 255, f = t - Math.floor(t), u = f * f * (3 - 2 * f); return v[i] * (1 - u) + v[i + 1] * u; };
 }
 
-/** Lay out one board per name; returns cells {x, y, w, h, len} in atlas pixels plus the atlas height. */
-function layoutAtlas(names, measure) {
+/** Lay out one board per name, then any big panels on rows of their own; returns cells {x, y, w, h, len} in atlas pixels plus the atlas height. */
+export function layoutAtlas(names, measure, panels = []) {
   const cells = new Map();
   let x = POST_CELL[0] + PAD * 2, y = PAD, rowH = CELL_H + PAD * 2;
   for (const name of names) {
@@ -126,10 +128,16 @@ function layoutAtlas(names, measure) {
     cells.set(name, { x, y, w, h: CELL_H, len: w / PPM });
     x += w + PAD * 2;
   }
-  return { cells, height: Math.max(POST_CELL[1] + PAD * 2, y + rowH) };
+  let height = Math.max(POST_CELL[1] + PAD * 2, y + rowH);
+  for (const p of panels) {
+    const w = Math.round(p.w * PPM), h = Math.round(p.h * PPM);
+    cells.set(p.name, { x: PAD, y: height + PAD, w, h, len: p.w });
+    height += h + PAD * 2;
+  }
+  return { cells, height };
 }
 
-function carveAtlas(names) {
+function carveAtlas(names, panels = []) {
   const probe = document.createElement('canvas').getContext('2d');
   const fontMain = `600 ${Math.round(CELL_H * 0.5)}px Cinzel, Georgia, serif`;
   const fontSuf = `600 ${Math.round(CELL_H * 0.3)}px Cinzel, Georgia, serif`;
@@ -140,7 +148,7 @@ function carveAtlas(names) {
     return w;
   };
   const measure = (name) => Math.round(Math.max(0.95 * PPM, textWidth(name) + CELL_H * 1.1));
-  const { cells, height: H } = layoutAtlas(names, measure);
+  const { cells, height: H } = layoutAtlas(names, measure, panels);
   const W = ATLAS_W;
 
   // Letters: a groove mask, drawn as nested strokes so each cut is a V with sloped walls.
@@ -175,6 +183,7 @@ function carveAtlas(names) {
     }
     g.closePath(); g.stroke();
   }
+  for (const p of panels) p.carve(g, cells.get(p.name), PPM);
   const cutPx = g.getImageData(0, 0, W, H).data;
 
   const h = new Float32Array(W * H).fill(0.8);
@@ -194,6 +203,10 @@ function carveAtlas(names) {
     const k = (0.68 + ring * 0.36 - streak * 0.18) * (1 - Math.max(0, stain - 0.3) * 0.7);
     const grey = 0.35 + t * 0.4; // how far the sun has silvered it
     col[i * 4] = (120 * (1 - grey) + 128 * grey) * k; col[i * 4 + 1] = (96 * (1 - grey) + 122 * grey) * k; col[i * 4 + 2] = (72 * (1 - grey) + 112 * grey) * k; col[i * 4 + 3] = 255;
+  }
+  for (const p of panels) {
+    const c = cells.get(p.name);
+    for (let y = c.y - PAD; y < c.y + c.h + PAD; y++) for (let i = (y * W + c.x - PAD) * 4; i < (y * W + c.x + c.w + PAD) * 4; i++) if (i % 4 < 3) col[i] *= p.lift;
   }
   // Checks and splits along the grain.
   const crack = (x0, y0, len, horizontal, wMax) => {
@@ -337,12 +350,13 @@ function board(kit, atlas, name, m, rand, color) {
 
 /**
  * Build every street sign. Pushes colliders into `village` and keeps trees
- * off them through `ground`. Returns { group, signs } (signs: plans with x, y and names).
+ * off them through `ground`. Returns { group, signs, entrance } (signs: plans with
+ * x, y and names; entrance: the plan of the big sign at Pritchard Road).
  */
 export function buildStreetSigns(world, ground, village) {
   const plans = planSigns(world, ground, village.circles);
   const names = [...new Set(plans.flatMap((p) => p.boards.map((b) => b.name)))].sort();
-  const atlas = carveAtlas(names);
+  const atlas = carveAtlas(names, [ENTRANCE_PANEL]);
   const kit = new MeshKit();
   const rand = mulberry32(4242);
   const mats = { ...village.materials, sign: atlas.material };
@@ -379,7 +393,8 @@ export function buildStreetSigns(world, ground, village) {
     village.circles.push({ x: s.x, z: -s.y, r: 0.24 });
     ground.blockCircle(s.x, s.y, 1.2);
   }
+  const entrance = buildEntrance(kit, atlas, world, ground, village);
   const group = kit.build(mats);
   group.name = 'street-signs';
-  return { group, signs: plans, atlas };
+  return { group, signs: plans, entrance, atlas };
 }

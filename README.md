@@ -58,6 +58,10 @@ A walk begins on the paved ring round the fountain in the Athletic Club Boulevar
 
 Every house, hall and shop can be entered: face the door and press E (or tap Enter). Rooms are sized from the real footprint and furnished for whoever is inside. Houses get a hearth, beds, a table and the household. Buildings with businesses use the real OpenStreetMap listings to guess what a Nordic village would keep there: Food Lion becomes a market hall, Subway and Las Costeñas mead halls, Realo Discount Drugs an apothecary, the dentist and pediatrician healers' houses, the nail and hair salons a bathhouse, the credit union a counting house, and so on. Every real business inside the walls has a front door of its own with a hanging sign carrying its real name and an emblem of its trade, so a strip like the Food Lion plaza has a row of doors along its front, one per shop, in the order they stand. Doors go on the side of the street in the business's address, even when a back lane or car park runs closer (`frontagePoint` in `src/world/shops.js`). A business with no mapped building (the credit union, for one) gets a small shop built where the listing is, facing the street (`src/world/shops.js`, signs in `src/world/signs.js`). The schools are great halls. The trade mapping lives in `src/world/businesses.js`.
 
+## The entrance sign
+
+Where Athletic Club Boulevard meets Pritchard Road, a carved timber board reading RIVERWOOD hangs between two posts on the median, under a small shingled roof on a dry-stone footing (`src/world/entrance.js`). It is carved on both faces and has lanterns that light at dusk. Its spot is worked out from the two mapped carriageways, and its lettering shares the street signs' carved wood texture.
+
 ## Cobbled streets
 
 Every street is laid by hand, so to speak (`src/world/cobbles.js`). Stones are packed biggest-first, middling ones fill the gaps and small chips wedge into what is left, then each stone is grown out to meet its neighbours, so there are no rows and no two stones match. Each gets its own rock colour and its own amount of dirt: some scrubbed clean, some caked in mud, moss or soot, with broad unswept patches and snow lodged in the joints. Footpaths and garden paths use bigger, looser stones with bare earth between them. No street runs quite true: each drifts a few per cent from side to side and each edge wanders on its own (`WOBBLE` in `cobbles.js`), easing back to the mapped line at junctions. Houses are built 5% smaller than their real footprints so neighbours have a little more room between them.
@@ -175,6 +179,7 @@ src/
     fogwall.js       animated curtains of mist along the boundary
     meshkit.js       tiny procedural modelling kit (merged, world-UV boxes etc.)
     textures.js      procedural log, plank, stone, thatch and snow textures
+    entrance.js      the carved RIVERWOOD sign at Pritchard Road
     houses.js        one Nordic house per real footprint (door faces the street)
     props.js         woodpiles, barrels, carts, fences, stalls, wells, lanterns
     commons.js       market in the plaza, campfires and wells on the commons
