@@ -6,6 +6,9 @@
 
 import { roundabout } from './start.js';
 import { RiverPath } from './riverpath.js';
+import { gunzip, unpackLand } from './landpack.js';
+
+export { mulberry32 } from './rand.js';
 
 const base = import.meta.env.BASE_URL;
 
@@ -37,22 +40,17 @@ function valueNoise(x, y) {
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 
-export async function loadWorldData(onProgress = () => {}) {
-  const layoutRes = await fetch(`${base}data/riverwood.json`);
-  const layout = await layoutRes.json();
-  onProgress(0.15);
-  const heightRes = await fetch(`${base}data/${layout.terrain.file}`);
-  const heights = new Uint16Array(await heightRes.arrayBuffer());
-  onProgress(0.25);
-  // Real trees (satellite canopy + winter lidar), if baked
-  let trees = null;
-  if (layout.trees) {
-    const res = await fetch(`${base}data/${layout.trees.file}`);
-    if (res.ok) trees = decodeTrees(await res.arrayBuffer());
-  }
-  onProgress(0.3);
+export async function loadWorldData() {
+  // Both at once (index.html asks for them even before this code has arrived).
+  const get = (name) => fetch(`${base}data/${name}`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r; });
+  const [layout, land] = await Promise.all([
+    get('riverwood.json').then((r) => r.json()),
+    get('land.pack').then((r) => r.arrayBuffer()).then(gunzip),
+  ]);
+  const { heights, trees } = unpackLand(land, layout.terrain.cols);
   const world = new WorldData(layout, heights);
-  world.trees = trees;
+  // Real trees (satellite canopy + winter lidar)
+  world.trees = decodeTrees(trees);
   return world;
 }
 
@@ -302,17 +300,6 @@ export class WorldData {
 }
 
 // ---------- small shared helpers ----------
-export function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export function pointInPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {

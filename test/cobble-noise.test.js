@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { makeNoise } from '../src/world/cobbles.js';
+import { makeNoise } from '../src/world/stonepaint.js';
 
 it('gives exactly the same stone noise from the remembered lattice', () => {
   const noise = makeNoise(5), p = 1024 / 9, fast = noise.at(p);

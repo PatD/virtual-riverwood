@@ -12,6 +12,11 @@
     <meta name="theme-color" content="#1a1d22" />
     <link rel="canonical" href="https://riverwoodskyrim.netlify.app/" />
 
+    <!-- Start fetching the map and the title picture before the code has arrived. -->
+    <link rel="preload" href="share/title-still.webp" as="image" fetchpriority="high" />
+    <link rel="preload" href="data/riverwood.json" as="fetch" crossorigin />
+    <link rel="preload" href="data/land.pack" as="fetch" crossorigin />
+
     <link rel="icon" href="favicon.ico" sizes="32x32" />
     <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -49,6 +54,7 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <div id="still"></div>
 
     <div id="hud" hidden>
       <div id="compass"><div id="compass-strip"></div><div id="compass-tick"></div></div>

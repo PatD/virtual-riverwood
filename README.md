@@ -129,9 +129,18 @@ The sky is a single shader: drifting, sun-lit clouds whose coverage follows the 
 
 On load the game asks [Open-Meteo](https://open-meteo.com/) (free, no API key) for the current conditions in Clayton and sets cloud cover, snowfall, wind (which drives drifting snow, chimney smoke and cloud movement) and fog to match. Real rain falls as wet snow, because Riverwood is always in winter. The title screen and the clock show what it found. The last good report is kept in the browser for 3 days, so an offline visit uses recent conditions. With no report, the village keeps its classic light snow.
 
+## Loading
+
+The village is built in the browser on every visit, which takes a few seconds, so the wait is kept short and honest:
+
+- `index.html` asks for the map and a still picture of the village before the code has arrived. The picture stands behind the title until the real view is drawn.
+- The cobbles and the carved street signs are painted on spare processor cores (`src/world/painter.js`), pixel for pixel the same as before. A browser that can't do that paints them in the usual way.
+- The loading bar (`src/ui/loading.js`) glides through each stage, and remembers how fast the device was for next time.
+- "Enter the village" lights up only once the first frames are drawn. The whole village is there by then: nothing is left to appear later, so a raven can take off at once.
+
 ## Offline play
 
-The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the ~1.8 MB of map and terrain. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app.
+The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the map and terrain. That copy is made once the village is up, so it doesn't slow down the first load. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app.
 
 ### How updates reach visitors
 
@@ -144,6 +153,7 @@ Every merge to `main` makes a new build, stamped with its commit (shown at the f
 - `public/data/riverwood.json`: boundary, streets, building footprints (as oriented boxes), water, parks
 - `public/data/height.bin`: a 4 m heightfield (uint16 centimetres)
 - `public/data/trees.bin`: every tree, 6 bytes each (position, height, how evergreen), from `scripts/bake-trees.mjs`
+- `public/data/land.pack`: the terrain and trees again, squeezed from 1 MB to a third of that. This is what the game downloads. The bake scripts write it at the end (`npm run pack-land` does it alone), and a test checks it matches
 
 The fog wall follows the OSM "Riverwood" neighbourhood outline, extended in the north-east to take in the Food Lion plaza on Pritchard Road and the Riverwood Ranch townhomes (`NE_EDGE` in the bake script), and in the west out past the far bank of the Neuse River, so the river and the Clayton River Walk along its east bank are in play.
 

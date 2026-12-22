@@ -6,12 +6,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs && node scripts/bake-buildings.mjs",
+    "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs && node scripts/bake-buildings.mjs && npm run pack-land",
     "bake-buildings": "node scripts/bake-buildings.mjs",
     "restore-sources": "node scripts/restore-sources.mjs",
     "test": "vitest run",
     "e2e": "node test/e2e/play.mjs",
-    "bake-trees": "node scripts/bake-trees.mjs"
+    "bake-trees": "node scripts/bake-trees.mjs && npm run pack-land",
+    "pack-land": "node scripts/pack-land.mjs"
   },
   "repository": {
     "type": "git",

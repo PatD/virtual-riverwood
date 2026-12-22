@@ -33,7 +33,8 @@ import { Birds } from './life/birds.js';
 import { Boats } from './life/boats.js';
 import { buildRiver } from './world/river.js';
 import { startPose } from './world/start.js';
-import { buildCobbles } from './world/cobbles.js';
+import { PAVING, buildCobbles } from './world/cobbles.js';
+import { paint } from './world/painter.js';
 import { Interiors } from './world/interiors.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Soundscape } from './audio.js';
@@ -41,6 +42,7 @@ import { TOPICS, opening, reply } from './life/dialogue.js';
 import { doorOpen, nextOpening, formatHour, hoursFor } from './world/hours.js';
 import { Settings, QUALITY } from './settings.js';
 import { yuleYear } from './season.js';
+import { LoadingBar } from './ui/loading.js';
 import { makeRoomForBadge } from './ui/badge.js';
 import { Panel, el } from './ui/panel.js';
 import { settingsContent } from './ui/settingsPanel.js';
@@ -57,14 +59,25 @@ import { registerSW } from 'virtual:pwa-register';
 import { Updates, keepChecking } from './updates.js';
 
 const $ = (id) => document.getElementById(id);
-const bar = $('loading-bar'), text = $('loading-text'), enter = $('enter'), title = $('title');
+const text = $('loading-text'), enter = $('enter'), title = $('title');
+const loading = new LoadingBar($('loading-bar'), text, [
+  { ms: 700, says: 'Reading the old maps…' },
+  { ms: 2000, says: 'Painting the snowfields…' },
+  { ms: 3400, says: 'Raising the longhouses…' },
+  { ms: 1500, says: 'Setting up the market…' },
+  { ms: 700, says: 'Planting the pines…' },
+  { ms: 1000, says: 'Letting the snow settle…' },
+  { ms: 700, says: 'Waking the villagers…' },
+  { ms: 1900, says: 'Lighting the lanterns…' },
+]);
+/** Let the browser draw. In a tab nobody is looking at it never does, so don't wait long. */
+const breathe = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 250); });
 let tStep = performance.now();
-const step = async (frac, msg) => {
-  if (import.meta.env.DEV) console.info(`[load] ${(performance.now() - tStep).toFixed(0)} ms, next: ${msg}`);
+const step = async () => {
+  if (import.meta.env.DEV) console.info(`[load] ${(performance.now() - tStep).toFixed(0)} ms, then: ${loading.stages[loading.at + 1].says}`);
   tStep = performance.now();
-  bar.style.width = `${Math.round(frac * 100)}%`;
-  text.textContent = msg;
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  loading.next();
+  await breathe();
 };
 
 // Phones and tablets get touch controls and a lighter renderer.
@@ -113,7 +126,7 @@ const updates = new Updates({
 });
 updateButton.addEventListener('click', () => window.location.reload());
 $('version').textContent = `Version ${__VERSION__}`;
-registerSW({
+const saveForOffline = () => registerSW({
   immediate: true,
   onNeedReload: () => updates.ready(),
   onRegisteredSW: (_url, registration) => keepChecking(registration, updates),
@@ -121,18 +134,24 @@ registerSW({
 });
 if (!navigator.onLine) offlineNote.textContent = 'Playing offline.';
 else if (navigator.serviceWorker?.controller) offlineNote.textContent = 'Available offline on this device.';
+// On a first visit, saving everything would compete with loading it, so that waits
+// until the village is up. After that, look for a new version straight away.
+const firstVisit = !navigator.serviceWorker?.controller;
+if (!firstVisit) saveForOffline();
 
 async function init() {
   // Ask for the weather straight away; it arrives while the village is built.
   const weatherPromise = getWeather();
-  await step(0.05, 'Reading the old maps…');
-  const world = await loadWorldData((f) => (bar.style.width = `${f * 100}%`));
+  await step();
+  // The cobbles need nothing from the map, so other processor cores start on them now.
+  const paving = Promise.all([paint('stonePixels', PAVING.path), paint('stonePixels', PAVING.street)]);
+  const world = await loadWorldData();
 
-  await step(0.32, 'Painting the snowfields…');
+  await step();
   const ground = new GroundMap(world);
   const materials = makeMaterials({ detail: TOUCH ? 1 : 2 });
 
-  await step(0.42, 'Raising the longhouses…');
+  await step();
   const village = new Village(world, ground, materials, { joinery: !TOUCH });
   // Every real business gets a door of its own; listings with no mapped
   // building get a small shop built where they stand.
@@ -144,7 +163,7 @@ async function init() {
   await document.fonts?.load('600 40px Cinzel').catch(() => {});
   scene.add(village.build());
 
-  await step(0.6, 'Setting up the market…');
+  await step();
   const commons = buildCommons(world, ground, village, materials);
   scene.add(commons.group);
   // The fountain plaza in the roundabout, where a walk begins.
@@ -173,13 +192,14 @@ async function init() {
   commons.spots.push(...river.spots);
   world.trail = river.trail;
 
-  await step(0.68, 'Planting the pines…');
+  await step();
   const trees = buildVegetation(world, ground, village);
   scene.add(trees);
 
-  await step(0.78, 'Letting the snow settle…');
+  await step();
   const terrain = buildTerrain(world, ground.texture(), materials.snow.normalMap);
-  const cobbles = buildCobbles(world, village.homes, plaza ? plaza.walks : []);
+  const [path, street] = await paving;
+  const cobbles = buildCobbles(world, village.homes, { path, street }, plaza ? plaza.walks : []);
   scene.add(terrain, cobbles);
   const atmosphere = new Atmosphere(scene, renderer);
   let weather = null;
@@ -197,7 +217,7 @@ async function init() {
   const collision = new Collision(village.colliders, village.circles, village.platforms);
   const effects = new Effects(scene, village, materials);
 
-  await step(0.88, 'Waking the villagers…');
+  await step();
   const life = new Life(scene, world, village, commons.spots, collision, ground);
   const carriages = new Carriages(scene, world, life, materials);
   const boats = new Boats(scene, world, life, materials, river);
@@ -440,11 +460,10 @@ async function init() {
   // If the card ever resets (driver update, laptop waking), build it all afresh.
   canvas.addEventListener('webglcontextrestored', () => window.location.reload());
 
-  await step(1, 'Riverwood awaits.');
-  enter.disabled = false;
-  enter.textContent = 'Enter the village';
-  $('open-journal').hidden = journal.empty;
-  renderer.compile(scene, camera);
+  await step();
+  await streetSigns.painted;
+  // Get the shaders ready, in the background where the browser can.
+  await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => { setTimeout(r, 10e3); })]);
 
   // ---------------------------------------------------------------- doing things
   let started = false;
@@ -931,6 +950,15 @@ async function init() {
 
   // Handy for debugging in the console.
   window.riverwood = { settings, journal, photo, panel, rides, course, tracks, stories, yule, board, stepOff, setYule, birds, streetSigns, magician, effects, dragon, lens, plaza, world, village, collision, life, carriages, boats, river, sound, player, atmosphere, scene, renderer, camera, hud, waystones, controls, doors, interiors, goInside, goOutside, interact, get inside() { return inside; } };
+
+  // The first pictures take the longest, so only offer the way in once they are drawn.
+  await breathe();
+  await breathe();
+  loading.finish('Riverwood awaits.');
+  enter.disabled = false;
+  $('open-journal').hidden = journal.empty;
+  document.body.classList.add('ready'); // the still picture gives way to the village
+  if (firstVisit) setTimeout(saveForOffline, 3000);
 }
 
 init().catch((e) => {
