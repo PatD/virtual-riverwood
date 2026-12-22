@@ -461,9 +461,10 @@ async function init() {
   canvas.addEventListener('webglcontextrestored', () => window.location.reload());
 
   await step();
+  // The graphics card can prepare its shaders while the last sign is being carved.
+  const shaders = renderer.compileAsync(scene, camera);
   await streetSigns.painted;
-  // Get the shaders ready, in the background where the browser can.
-  await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => { setTimeout(r, 10e3); })]);
+  await Promise.race([shaders, new Promise((r) => { setTimeout(r, 10e3); })]);
 
   // ---------------------------------------------------------------- doing things
   let started = false;
