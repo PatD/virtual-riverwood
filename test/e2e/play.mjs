@@ -168,6 +168,9 @@ async function play(browser, url, name, steps, options) {
   page.on('pageerror', (e) => errors.push(e.stack || e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route('**/api.open-meteo.com/**', (r) => r.abort()); // no real weather: every run is alike
+  // Without a graphics card the browser sometimes stops asking for frames for
+  // minutes on end, so the game is given a clock of its own.
+  await page.addInitScript(() => { window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16); window.cancelAnimationFrame = clearTimeout; });
   await page.addInitScript(() => { localStorage['riverwood.settings'] ||= JSON.stringify({ quality: 'fast' }); });
   try {
     step = 'loads';
