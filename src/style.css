@@ -56,6 +56,16 @@ h1 {
 .credit a { color: inherit; }
 .credit a:hover, .credit a:focus-visible { color: var(--bone); }
 
+/* Above the title screen too, so Esc frees the pointer to click it. */
+#update {
+  position: fixed; z-index: 11;
+  top: calc(56px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left));
+  font-family: 'Alegreya', Georgia, serif; font-size: 15px; color: var(--bone);
+  background: rgba(12, 14, 18, 0.7); border: 1px solid rgba(233, 226, 208, 0.4); padding: 8px 14px; cursor: pointer;
+}
+#update[hidden] { display: none; }
+#update b { color: var(--ember); }
+
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #compass {
