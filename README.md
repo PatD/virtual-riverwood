@@ -88,7 +88,7 @@ Riverwood's real relief is gentle, so the terrain exaggerates it: real heights a
 
 The sky is a single shader: drifting, sun-lit clouds whose coverage follows the weather, warm sunrise and sunset bands, a sun halo, and at night twinkling stars, the moon and slow aurora curtains in the northern sky on clear nights.
 
-On load the game asks [Open-Meteo](https://open-meteo.com/) (free, no API key) for the current conditions in Clayton and sets cloud cover, snowfall, wind (which drives drifting snow, chimney smoke and cloud movement) and fog to match. Real rain falls as wet snow, because Riverwood is always in winter. The title screen and the clock show what it found. The last good report is kept in the browser for 3 days, so an offline visit uses recent conditions. With no report, the village keeps its classic light snow.
+On load the game asks [Open-Meteo](https://open-meteo.com/) (free, no API key) for the current conditions in Clayton and sets cloud cover, snowfall, wind (which drives drifting snow, chimney smoke and cloud movement) and fog to match. Whenever it's really raining in Clayton, it snows in Riverwood, because the village is always in winter: the harder the rain, the heavier the snow. The game checks again every 10 minutes, so rain that starts during a visit brings snow too. The title screen and the clock show what it found. The last good report is kept in the browser for 3 days, so an offline visit uses recent conditions. With no report, the village keeps its classic light snow.
 
 ## Offline play
 

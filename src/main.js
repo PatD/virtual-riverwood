@@ -37,7 +37,7 @@ import { TouchControls, isTouchDevice } from './ui/touch.js';
 import { Soundscape } from './audio.js';
 import { TOPICS, opening, reply } from './life/dialogue.js';
 import { doorOpen, nextOpening, formatHour, hoursFor } from './world/hours.js';
-import { getWeather, describe } from './weather.js';
+import { getWeather, watchWeather, describe } from './weather.js';
 import { registerSW } from 'virtual:pwa-register';
 
 const $ = (id) => document.getElementById(id);
@@ -151,6 +151,14 @@ async function init() {
       atmosphere.weather.windDir.copy(w.windDir);
     }
     $('weather-note').textContent = describe(w);
+    // Later reports ease in over a few seconds.
+    watchWeather((now) => {
+      const startsRaining = now.raining && !weather?.raining;
+      weather = now;
+      atmosphere.setWeather(now);
+      $('weather-note').textContent = describe(now);
+      if (started && startsRaining) hud.flash('Rain has reached Clayton. In Riverwood it falls as snow.', 4);
+    });
   });
   const fogwall = new FogWall(scene, world);
   const collision = new Collision(village.colliders, village.circles, village.platforms);

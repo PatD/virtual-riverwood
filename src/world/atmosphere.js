@@ -259,8 +259,11 @@ export class Atmosphere {
   }
 
   buildSnow() {
-    const N = 12000;
-    this.snowN = N;
+    // Up to a moderate fall only part of the first 12,000 flakes are drawn;
+    // heavier snow adds the rest, and bigger flakes with them (see update).
+    const N = 36000;
+    this.snowN = 12000;
+    this.snowExtra = N - this.snowN;
     this.snowBox = 60;
     const pos = new Float32Array(N * 3);
     const seed = new Float32Array(N);
@@ -278,6 +281,7 @@ export class Atmosphere {
       origin: { value: new THREE.Vector3() },
       box: { value: this.snowBox },
       brightness: { value: 1 },
+      heavy: { value: 0 },
       drift: { value: new THREE.Vector2(0.35, 0) },
     };
     const mat = new THREE.ShaderMaterial({
@@ -285,7 +289,7 @@ export class Atmosphere {
       transparent: true,
       depthWrite: false,
       vertexShader: /* glsl */ `
-        attribute float seed; uniform float time; uniform vec3 origin; uniform float box; uniform vec2 drift;
+        attribute float seed; uniform float time; uniform vec3 origin; uniform float box; uniform float heavy; uniform vec2 drift;
         varying float vAlpha;
         void main(){
           vec3 p = position;
@@ -300,7 +304,7 @@ export class Atmosphere {
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           float d = -mv.z;
-          gl_PointSize = clamp((0.5 + seed * 0.9) * 26.0 / max(d, 0.5), 1.0, 6.0);
+          gl_PointSize = clamp((0.5 + seed * 0.9) * 26.0 * (1.0 + heavy) / max(d, 0.5), 1.0 + heavy, 6.0 + 5.0 * heavy);
           vAlpha = smoothstep(0.5, 2.5, d) * (1.0 - smoothstep(18.0, 30.0, d));
         }`,
       fragmentShader: /* glsl */ `
@@ -388,7 +392,9 @@ export class Atmosphere {
     this.snowUniforms.brightness.value = 0.55 + 0.45 * (1 - night);
     const drift = 0.15 + w.windSpeed / 25;
     this.snowUniforms.drift.value.set(w.windDir.x * drift, w.windDir.y * drift);
-    this.snow.geometry.setDrawRange(0, Math.floor(this.snowN * THREE.MathUtils.clamp(w.snow, 0, 1)));
+    const amount = THREE.MathUtils.clamp(w.snow, 0, 1), heavy = THREE.MathUtils.smoothstep(amount, 0.5, 1);
+    this.snow.geometry.setDrawRange(0, Math.floor(this.snowN * amount + this.snowExtra * heavy));
+    this.snowUniforms.heavy.value = heavy;
     this.snow.visible = w.snow > 0.01;
   }
 }
