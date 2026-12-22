@@ -8,6 +8,8 @@ import { mulberry32 } from '../world/data.js';
 // (drawn by Life), seated and rowing in time with their oars.
 
 const M = (parent, x, y, z, yaw = 0, pitch = 0, roll = 0) => parent.clone().multiply(mat4(x, y, z, yaw, pitch, roll));
+const FERRY = { down: 3.6, up: 3 }; // m/s with a passenger aboard, and coming home
+
 const HULLS = ['#6e5640', '#7d6248', '#5e4a38', '#80684e'];
 const TRIM = ['#7a2a24', '#2f4a6a', '#5a6a3a', '#c7a24a'];
 
@@ -78,7 +80,7 @@ export class Boats {
       const mesh = boatMesh(materials, rand);
       this.group.add(mesh);
       const b = { kind, mesh, s: this.s0 + rand() * span, lat: 0, latBase: 0, phase: rand() * 10, crew: [], oars: [], ...opts };
-      if (kind === 'down' || kind === 'up' || kind === 'pair') {
+      if (kind !== 'anchored') {
         for (const side of [1, -1]) {
           const o = oarMesh(oarMat);
           o.position.set(-0.15, 0.58, side * 0.68);
@@ -114,8 +116,60 @@ export class Boats {
       seat(b, 'fisher', 1.1, 0, 'fish');
     }
     // Empty boats tied up at the jetties.
-    for (const j of river.jetties || []) make('moored', { jetty: j });
+    // At each jetty a boatman waits for passengers. The upper one runs down to the
+    // lower jetty with the current, the lower one rows back up.
+    const jetties = river.jetties || [];
+    jetties.forEach((j, i) => {
+      const q = R.query(j.x, j.y, {});
+      const b = make('moored', { jetty: j, home: { s: q?.s ?? 0, lat: q?.lat ?? 0 }, trip: null });
+      seat(b, 'boatman', -0.15, 1, 'wait');
+      const o = jetties[i ? 0 : 1];
+      if (o) { const t = R.query(o.x, o.y, {}); b.far = { jetty: o, s: t.s, clear: o.clear }; b.s = b.home.s; b.lat = b.home.lat; }
+    });
     this.update(0, new THREE.Vector3(1e6, 0, 1e6));
+  }
+
+  /** The boatman pushes off: to the other jetty, or home again once empty. */
+  setOff(b, home = false) {
+    b.trip = { to: home ? b.home.s : b.far.s, home, rider: !home, done: false };
+    b.crew[0].boatPose = 'row';
+  }
+
+  /** One frame of a ferry's crossing: out past the end of the jetty, along the river, and in again. */
+  ferry(b, dt, p) {
+    const R = this.R, t = b.trip;
+    const left = t.to - b.s, dir = Math.sign(left) || 1;
+    t.dir = dir;
+    // Near a jetty, stay outside its far end; in open water, keep to mid-river.
+    const berth = (s0, clear) => (Math.abs(b.s - s0) < 26 ? clear : null);
+    let want = berth(b.home.s, b.jetty.clear) ?? berth(b.far.s, b.far.clear) ?? 1.5;
+    const near = Math.abs(left);
+    if (near < 0.4) {
+      if (!t.home) { b.speedNow = 0; t.done = true; }
+      else {
+        // Slide in alongside, then tie up.
+        want = b.home.lat; b.speedNow = 0;
+        if (Math.abs(b.lat - b.home.lat) < 0.15) { b.trip = null; b.crew[0].boatPose = 'wait'; }
+      }
+    } else {
+      const outside = b.lat < want + 1.2 || Math.abs(b.s - b.home.s) > 26;
+      const top = !outside ? 0 : (dir > 0 ? FERRY.down : FERRY.up) * Math.min(1, near / 12 + 0.1);
+      b.speedNow = (b.speedNow || 0) + THREE.MathUtils.clamp(top - (b.speedNow || 0), -2 * dt, 0.8 * dt);
+      b.s += dir * Math.min(near, b.speedNow * dt);
+    }
+    R.at(b.s, p);
+    for (const r of this.rocks) {
+      const dx = r.x - p.x, dy = r.y - p.y, ahead = (dx * p.tx + dy * p.ty) * dir;
+      if (ahead < -4 || ahead > 34) continue;
+      const rl = dx * p.nx + dy * p.ny;
+      if (Math.abs(rl - want) < r.r + 3) want = rl + Math.sign(want - rl || 1) * (r.r + 3.5);
+    }
+    if (want !== b.home.lat) want = Math.max(-p.r + 4, Math.min(p.l - 4, want));
+    const slide = THREE.MathUtils.clamp((want - b.lat) * 0.6, -0.9, 0.9);
+    b.lat += slide * dt;
+    // The bow swings toward where the boat is going.
+    const turn = (dir > 0 ? 0 : Math.PI) + Math.atan2(slide * dir, Math.max(1.6, b.speedNow || 0)) * 0.7;
+    b.turn += Math.atan2(Math.sin(turn - b.turn), Math.cos(turn - b.turn)) * Math.min(1, dt * 0.7);
   }
 
   /** Called every frame before Life.update. */
@@ -128,7 +182,12 @@ export class Boats {
     for (const b of this.boats) {
       b.phase += dt;
       let x, y, level, yaw;
-      if (b.kind === 'moored') {
+      if (b.trip) {
+        this.ferry(b, dt, p);
+        x = p.x + p.nx * b.lat; y = p.y + p.ny * b.lat; level = p.level;
+        yaw = Math.atan2(p.ty, p.tx) + b.turn + Math.sin(t * 0.5 + b.phase) * 0.03;
+      } else if (b.kind === 'moored') {
+        b.turn = 0; b.s = b.home.s; b.lat = b.home.lat;
         x = b.jetty.x; y = b.jetty.y; level = b.jetty.level;
         yaw = b.jetty.along + Math.sin(t * 0.4 + b.phase) * 0.05;
       } else {
@@ -165,7 +224,7 @@ export class Boats {
       b.mesh.rotateZ(Math.sin(t * 1.3 + b.phase * 1.7) * 0.03);
       b.mesh.updateMatrixWorld(true);
       // Oars in time with the rower's stroke (see humanRow).
-      const stroke = b.kind === 'down' ? 0.35 : 1;
+      const stroke = b.trip ? (b.speedNow > 0.3 ? 1 : 0.25) : b.kind === 'down' ? 0.35 : b.kind === 'moored' ? 0 : 1;
       const c = Math.sin((t + b.phase) * (b.kind === 'down' ? 1.1 : 2.2));
       for (const o of b.oars) {
         const s = o.userData.side;

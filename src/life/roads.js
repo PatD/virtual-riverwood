@@ -69,8 +69,12 @@ export class RoadGraph {
     return best;
   }
 
-  /** A* from node a to node b; returns array of [x, y] or null. */
-  route(a, b, maxIter = 20000) {
+  /**
+   * A* from node a to node b; returns array of [x, y] or null.
+   * @param {{allow?: (id: number) => boolean, notFirst?: number}} [o] `allow` limits which
+   *   nodes may be used; `notFirst` is a node not to set off toward (no turning on the spot)
+   */
+  route(a, b, maxIter = 20000, { allow = null, notFirst = -1 } = {}) {
     if (a < 0 || b < 0) return null;
     const N = this.nodes;
     const g = new Map([[a, 0]]);
@@ -94,7 +98,7 @@ export class RoadGraph {
       if (closed.has(cur)) continue;
       closed.add(cur);
       for (const e of N[cur].edges) {
-        if (closed.has(e.to)) continue;
+        if (closed.has(e.to) || (cur === a && e.to === notFirst) || (allow && !allow(e.to))) continue;
         const ng = g.get(cur) + e.len;
         if (ng < (g.get(e.to) ?? Infinity)) {
           g.set(e.to, ng);

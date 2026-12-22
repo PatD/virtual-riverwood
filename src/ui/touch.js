@@ -28,7 +28,7 @@ const LOOK_SPEED = 0.0048; // radians per pixel dragged
 const STICK_R = 56; // pixels from centre to rim
 
 export class TouchControls {
-  constructor(player, { onUse, onMap, onJump, onRaven = () => {} }) {
+  constructor(player, { onUse, onMap, onJump, onRaven = () => {}, onMenu = () => {} }) {
     this.player = player;
     this.root = document.getElementById('touch');
     this.stickZone = this.root.querySelector('.stick-zone');
@@ -42,6 +42,7 @@ export class TouchControls {
     this.lookId = null;
     this.bind(onUse, onMap, onJump);
     tapOn(this.ravenBtn, onRaven);
+    tapOn(this.root.querySelector('[data-act="menu"]'), onMenu);
   }
 
   /** Relabel the buttons for raven form: Land instead of Fly, Flap instead of Jump. */
@@ -60,6 +61,16 @@ export class TouchControls {
     if (!label) { this.useBtn.hidden = true; return; }
     this.useBtn.hidden = false;
     if (this.useBtn.textContent !== label) this.useBtn.textContent = label;
+  }
+
+  /** Let taps through to the map or a conversation while one is open; a conversation also needs the buttons' room. */
+  setThrough(map, talking) {
+    const on = map || talking;
+    if (this.through === on && this.talking === talking) return;
+    Object.assign(this, { through: on, talking });
+    this.root.classList.toggle('through', on);
+    this.root.classList.toggle('talking', talking);
+    if (on) this.release();
   }
 
   release() {

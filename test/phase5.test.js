@@ -74,7 +74,7 @@ describe('groundOffset', () => {
 
 describe('hand-laid cobbles', () => {
   it('packs stones of many sizes without overlap, wrapping at the edges', async () => {
-    const { packStones } = await import('../src/world/cobbles.js');
+    const { packStones } = await import('../src/world/stonepaint.js');
     const { mulberry32 } = await import('../src/world/data.js');
     const size = 512, gap = 2;
     const stones = packStones({ size, rMax: 40, rMin: 5, gap, rand: mulberry32(3) });
@@ -95,7 +95,7 @@ describe('hand-laid cobbles', () => {
   });
 
   it('leaves bare earth between stones on loose paths', async () => {
-    const { packStones } = await import('../src/world/cobbles.js');
+    const { packStones } = await import('../src/world/stonepaint.js');
     const { mulberry32 } = await import('../src/world/data.js');
     const tight = packStones({ size: 512, rMax: 40, rMin: 5, gap: 2, rand: mulberry32(4) });
     const loose = packStones({ size: 512, rMax: 40, rMin: 5, gap: 2, skip: 0.3, rand: mulberry32(4) });

@@ -253,7 +253,9 @@ export function buildPlaza(world, ground, village, materials) {
     const ang = (i / 6) * Math.PI * 2 + 0.3;
     const [lx, ly] = polar(ang, island - 0.8);
     if (ground.isBlocked(lx, ly)) continue;
-    village.lights.push(P.lanternPost(kit, mat4(lx, H(lx, ly), -ly, Math.atan2(-Math.cos(ang), Math.sin(ang)))));
+    const post = mat4(lx, H(lx, ly), -ly, Math.atan2(-Math.cos(ang), Math.sin(ang)));
+    village.lights.push(P.lanternPost(kit, post));
+    village.posts?.push(post);
     village.circles.push({ x: lx, z: -ly, r: 0.25 });
     ground.blockCircle(lx, ly, 0.6);
   }

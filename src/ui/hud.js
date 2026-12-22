@@ -22,6 +22,8 @@ export class HUD {
     this.clockTime = $('clock-time');
     this.clockWeather = $('clock-weather');
     this.altitudeEl = $('altitude');
+    this.race = $('race');
+    this.found = $('found');
     this.mapCanvas = $('map');
     this.mini = $('minimap');
     this.travelVeil = $('travel');
@@ -80,6 +82,8 @@ export class HUD {
       this.items.push({ el, deg });
     }
     for (const m of this.landmarks) this.addCompassMark(m, 'mark', '◆');
+    this.goal = { x: 0, y: 0, name: 'Next ring', off: true };
+    this.addCompassMark(this.goal, 'mark goal', '◎');
     for (const w of this.waystones) this.addCompassMark({ x: w.stone[0], y: w.stone[1], name: w.name }, 'mark stone', '▲');
   }
 
@@ -103,6 +107,7 @@ export class HUD {
       let deg = it.deg;
       if (it.mark) {
         const dx = it.mark.x - px, dy = it.mark.y - py;
+        if (it.mark.off) { it.el.style.display = 'none'; continue; }
         if (Math.hypot(dx, dy) > 700) { it.el.style.display = 'none'; continue; }
         deg = (Math.atan2(dx, dy) * 180) / Math.PI;
       }
@@ -131,6 +136,20 @@ export class HUD {
 
     if (this.speechTimer > 0 && (this.speechTimer -= dt) <= 0) this.speech.classList.remove('show');
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) this.toast.classList.remove('show');
+  }
+
+  /** Point the compass and minimap at the next ring, or stop (null). Layout coords. */
+  setGoal(p) {
+    this.goal.off = !p;
+    if (p) { this.goal.x = p.x; this.goal.y = p.y; }
+  }
+
+  /** The running line under the compass during a ring flight; null clears it. */
+  setRace(text) {
+    if (this.raceText === text) return;
+    this.raceText = text;
+    this.race.hidden = !text;
+    this.race.textContent = text || '';
   }
 
   /** Fade in a place name in the corner for a few seconds. */
@@ -208,6 +227,14 @@ export class HUD {
     this.dialogOpen = false;
   }
 
+  /** A quiet line in the corner when something goes into the journal. */
+  noteFound(text) {
+    this.found.textContent = text;
+    this.found.classList.add('show');
+    clearTimeout(this.foundTimeout);
+    this.foundTimeout = setTimeout(() => this.found.classList.remove('show'), 4500);
+  }
+
   flash(text, secs = 3) {
     this.toast.textContent = text;
     this.toast.classList.add('show');
@@ -261,6 +288,12 @@ export class HUD {
       const edge = d > R - 14;
       if (edge) d = R - 14;
       drawWaystone(g, R + Math.sin(ang) * d, R - Math.cos(ang) * d, edge ? 9 : 12);
+    }
+    if (!this.goal.off) {
+      const dx = this.goal.x - px, dy = this.goal.y - py, ang = Math.atan2(dx, dy) - heading, d = Math.min(Math.hypot(dx, dy) * k, R - 14);
+      g.lineWidth = 3; g.strokeStyle = 'rgba(30, 26, 22, 0.9)';
+      g.beginPath(); g.arc(R + Math.sin(ang) * d, R - Math.cos(ang) * d, 6, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 1.8; g.strokeStyle = '#ffc05a'; g.stroke();
     }
     drawPlayer(g, R, R, 0, 9);
     // The rim, with north riding around it

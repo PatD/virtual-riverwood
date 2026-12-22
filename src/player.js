@@ -37,6 +37,8 @@ export class Player {
     this.keys = new Set();
     this.locked = false;
     this.touch = false; // true when playing with on-screen touch controls
+    this.lookScale = 1; // from the settings menu
+    this.bobbing = true; // the camera's sway while walking
     this.touchMove = { x: 0, y: 0 }; // joystick: x right, y forward, length up to 1
     this.bob = 0;
     this.stepAcc = 0;
@@ -50,6 +52,7 @@ export class Player {
     this.onLanded = () => {}; // back on two feet
     this.flying = false;
     this.landing = null; // { from, to, t, dur } while gliding down
+    this.ride = null; // set while sitting on a carriage or in a boat
     this.altitude = 0; // eye height above the ground, metres
     this.roll = 0;
     this.flapT = 0;
@@ -85,11 +88,13 @@ export class Player {
 
   /** Turn the view by a pointer movement in pixels. */
   look(dx, dy, sensitivity = 0.0022) {
+    sensitivity *= this.lookScale;
     this.yaw -= dx * sensitivity;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sensitivity, -1.45, 1.45);
   }
 
   jump() {
+    if (this.ride) return;
     if (this.flying) { // a strong wingbeat upward
       if (!this.landing) { this.vy = Math.max(this.vy, 0) + CLIMB * 0.8; this.onFlap(1); this.flapT = 0.3; }
       return;
@@ -115,6 +120,7 @@ export class Player {
   }
 
   placeAt(x, y, facing = 0) {
+    this.ride = null;
     this.flying = false;
     this.landing = null;
     this.altitude = 0;
@@ -130,6 +136,7 @@ export class Player {
   /** Turn into a raven and beat up into the air. */
   takeOff() {
     if (this.flying || this.space !== this.outdoors) return false;
+    this.ride = null;
     this.flying = true;
     this.landing = null;
     this.airborne = false;
@@ -169,7 +176,27 @@ export class Player {
     return { f, s, running };
   }
 
+  /** Take a seat: from now until placeAt or takeOff, `carry` moves you. */
+  startRide(ride) {
+    this.ride = ride;
+    this.vel.set(0, 0, 0);
+    this.vy = 0;
+    this.airborne = false;
+    this.pos.copy(ride.eye);
+  }
+
+  /** Riding: go where the seat goes, turning with it, free to look about. */
+  carry(dt, eye, turn) {
+    this.yaw += turn;
+    // Across the ground exactly; the jolts up and down are softened.
+    this.pos.set(eye.x, THREE.MathUtils.lerp(this.pos.y, eye.y, 1 - Math.exp(-dt * 12)), eye.z);
+    this.wallDist = this.world.boundaryDistance(eye.x, -eye.z, this._b).d;
+    this.camera.position.copy(this.pos);
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+  }
+
   update(dt) {
+    if (this.ride) return;
     if (this.flying) { this.updateFlight(dt); return; }
     const { f, s, running } = this.intent();
     const speed = running ? RUN : WALK;
@@ -260,14 +287,14 @@ export class Player {
         this.onLand();
       }
     } else {
-      const bobY = Math.sin(this.bob * 2) * (walking ? (running ? 0.07 : 0.04) : 0);
+      const bobY = Math.sin(this.bob * 2) * (walking && this.bobbing ? (running ? 0.07 : 0.04) : 0);
       // Walking off a ledge drops you; small rises are followed smoothly.
       if (this.pos.y - ground > 0.6) { this.airborne = true; this.vy = 0; }
       else this.pos.y = THREE.MathUtils.lerp(this.pos.y, ground + bobY, 1 - Math.exp(-dt * 14));
     }
 
     this.camera.position.copy(this.pos);
-    this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bob) * (walking ? 0.004 : 0), 'YXZ');
+    this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bob) * (walking && this.bobbing ? 0.004 : 0), 'YXZ');
   }
   /** Raven flight: where you look is where you go, over everything. */
   updateFlight(dt) {

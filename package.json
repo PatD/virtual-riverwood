@@ -6,11 +6,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs && node scripts/bake-buildings.mjs",
+    "bake-data": "node scripts/bake-data.mjs && node scripts/bake-trees.mjs && node scripts/bake-buildings.mjs && npm run pack-land",
     "bake-buildings": "node scripts/bake-buildings.mjs",
     "restore-sources": "node scripts/restore-sources.mjs",
     "test": "vitest run",
-    "bake-trees": "node scripts/bake-trees.mjs"
+    "e2e": "node test/e2e/play.mjs",
+    "bake-trees": "node scripts/bake-trees.mjs && npm run pack-land",
+    "pack-land": "node scripts/pack-land.mjs"
   },
   "repository": {
     "type": "git",
@@ -29,6 +31,7 @@
   "devDependencies": {
     "geotiff": "^2.1.3",
     "laz-perf": "^0.0.7",
+    "playwright": "1.63.0",
     "pngjs": "^7.0.0",
     "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",

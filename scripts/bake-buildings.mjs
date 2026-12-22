@@ -241,8 +241,10 @@ const pct = (a, q) => { const s = [...a].sort((p, q2) => p - q2); return s[Math.
 let measured = 0;
 const forms = { gable: 0, hip: 0, flat: 0, across: 0 };
 for (const b of layout.buildings) {
-  if (!b._pts || b.added) continue; // nothing built there yet when the lidar flew
+  if (!b._pts) continue;
   const roof = b._roof, ground = b._ground;
+  delete b._pts; delete b._roof; delete b._ground; delete b._bb; // working notes, never for the map file
+  if (b.added) continue; // nothing built there yet when the lidar flew
   if (roof.length >= 12 && ground.length >= 5) {
     const g = median(ground);
     const hs = roof.map((p) => p[2] - g);
@@ -265,7 +267,6 @@ for (const b of layout.buildings) {
       measured++;
     }
   }
-  delete b._pts; delete b._roof; delete b._ground; delete b._bb;
 }
 
 // Buildings on the school grounds that the map is missing (the elementary's

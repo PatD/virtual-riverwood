@@ -16,8 +16,10 @@ It's a static site (Vite + Three.js) with no server and no third-party art: text
 | Shift | Run |
 | Space | Jump |
 | Mouse | Look around |
-| E | Greet the villager you're facing, or go through the door you're facing |
+| E | Greet the villager you're facing, climb aboard a carriage or ferry, read a carved marker, or go through the door you're facing |
 | M | Map (click a waystone, or press 1 to 8, to travel) |
+| J | Your journal |
+| P | Photo mode (click to take the picture, scroll to zoom) |
 | T | Pass an hour |
 | V | Mute / unmute sound (also the speaker button, top right; remembered between visits) |
 | R | Turn into a raven and fly (look where you want to go, Space/C to climb or sink, Shift to fly fast); R again glides you down to open ground |
@@ -28,7 +30,7 @@ A frost dragon sometimes wheels over the village, at most three times in any hou
 
 One magician wanders the village, and only one. He walks the lanes for a few minutes, stopping to throw sparks, spin a whirl of light or send a star up over the rooftops, then vanishes and turns up on another street some minutes later. The star can be seen from a few streets away, if you want to find him. His spells are a small particle simulation with gravity, drag, wind and bouncing (`src/life/magician.js`), drawn in a single call.
 
-On phones and tablets, the left thumb is a joystick (push it to the rim to run) and dragging anywhere on the right looks around. Buttons for Jump and Map sit at the bottom right, and a Use button appears with what it will do (Greet, Enter, Travel, Leave). Phones get a lighter renderer: no shadows, a lower pixel ratio and a shorter draw distance.
+On phones and tablets, the left thumb is a joystick (push it to the rim to run) and dragging anywhere on the right looks around. Buttons for Jump and Map sit at the bottom right, and a Use button appears with what it will do (Greet, Enter, Travel, Leave). The menu button at the top left pauses, and leads to the settings, the journal and photo mode. Phones get a lighter renderer: no shadows, a lower pixel ratio and a shorter draw distance.
 
 ## Run it locally
 
@@ -38,9 +40,10 @@ npm run dev        # http://localhost:5173
 npm run build      # static site in dist/
 npm run preview    # serve dist/
 npm test           # unit tests (Vitest)
+npm run e2e        # a robot plays the built village (run `npm run build` first)
 ```
 
-GitHub Actions runs the tests and a production build on every push and pull request.
+GitHub Actions runs the tests, a production build and the robot's play-through on every push and pull request. The robot (`test/e2e/play.mjs`) opens the built site in Chromium and walks, flies, enters a shop, checks the journal, takes a photo and changes a setting, then walks, travels and rides on a phone-sized screen. If it gets stuck, the run keeps a screenshot. Locally it needs `npx playwright install chromium` once.
 
 ## Deploy to Netlify
 
@@ -51,6 +54,32 @@ GitHub Actions runs the tests and a production build on every push and pull requ
 Eight carved waystones stand at street corners, chosen from the real intersections so they're spread evenly across the village. Walk up to one and press E, or press M anywhere, to open the map. Click a stone, or press its number, and a snow-blind whiteout carries you there.
 
 The minimap in the bottom-right corner turns with you, so the way you're facing is always up. North rides around its rim, and waystones beyond its edge are pinned to the rim in their direction.
+
+## Settings, journal and photographs
+
+**Settings** (from the title or pause screen) has mouse or thumb speed, field of view, volume, head bob, and the picture: "Best looking" is the full picture, while "Balanced" and "Faster" give up sharpness and distance for smoothness. Choices are kept in the browser (`src/settings.js`).
+
+**The journal** (`src/journal.js`, J) fills itself in: streets walked, shops visited, birds spotted, sights seen, stories read, rides taken and your fastest raven ring flight. It lives in the browser too, so it is there next time on the same device and nowhere else.
+
+**Photo mode** (`src/photo.js`, P) clears the screen and lets you walk, frame and zoom, then prints the picture as a postcard to save, with the street's name on it.
+
+## Rides and the raven's rings
+
+Carriages stop for anyone who walks up to them. Press E to climb up, say where to, and the driver takes you there by the real streets; E again steps down. At each jetty on the Neuse a ferryman waits to row you to the other one (`src/life/rides.js`).
+
+In raven form a gold ring hangs over the fountain. Fly through it and a course of rings lights up round the village, against the clock (`src/rings.js`).
+
+## Tracks in the snow
+
+Boots, hooves, paws, wheels and runners all leave marks (`src/world/tracks.js`), which fill in again over a few minutes, faster when it snows hard. The last 4,000 are remembered and drawn in one call.
+
+## Yule
+
+From December 20th to 26th, Clayton time, the village decorates: wreaths and candles at the doors, garlands on the lantern posts, and a bonfire, a spruce and a straw goat beside the fountain (`src/world/yule.js`). It is on by itself that week, can be put away in the settings, and is gone the rest of the year (`src/season.js`).
+
+## Carved markers
+
+Eight roofed boards tell short true stories of the Neuse, Clayton and Riverwood at the places they belong to. The texts are in `src/world/stories.js`.
 
 ## The fountain plaza
 
@@ -100,9 +129,18 @@ The sky is a single shader: drifting, sun-lit clouds whose coverage follows the 
 
 On load the game asks [Open-Meteo](https://open-meteo.com/) (free, no API key) for the current conditions in Clayton and sets cloud cover, snowfall, wind (which drives drifting snow, chimney smoke and cloud movement) and fog to match. Real rain falls as wet snow, because Riverwood is always in winter. The title screen and the clock show what it found. The last good report is kept in the browser for 3 days, so an offline visit uses recent conditions. With no report, the village keeps its classic light snow.
 
+## Loading
+
+The village is built in the browser on every visit, which takes a few seconds, so the wait is kept short and honest:
+
+- `index.html` asks for the map and a still picture of the village before the code has arrived. The picture stands behind the title until the real view is drawn.
+- The cobbles and the carved street signs are painted on spare processor cores (`src/world/painter.js`), pixel for pixel the same as before. A browser that can't do that paints them in the usual way.
+- The loading bar (`src/ui/loading.js`) glides through each stage, and remembers how fast the device was for next time.
+- "Enter the village" lights up only once the first frames are drawn. The whole village is there by then: nothing is left to appear later, so a raven can take off at once.
+
 ## Offline play
 
-The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the ~1.8 MB of map and terrain. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app.
+The site is a Progressive Web App. After the first online visit, a service worker has cached everything the game needs: code, fonts and the map and terrain. That copy is made once the village is up, so it doesn't slow down the first load. From then on it loads and plays with no connection. In Chrome or Edge you can also install it from the address bar, and it opens full-screen like a desktop app.
 
 ### How updates reach visitors
 
@@ -115,6 +153,7 @@ Every merge to `main` makes a new build, stamped with its commit (shown at the f
 - `public/data/riverwood.json`: boundary, streets, building footprints (as oriented boxes), water, parks
 - `public/data/height.bin`: a 4 m heightfield (uint16 centimetres)
 - `public/data/trees.bin`: every tree, 6 bytes each (position, height, how evergreen), from `scripts/bake-trees.mjs`
+- `public/data/land.pack`: the terrain and trees again, squeezed from 1 MB to a third of that. This is what the game downloads. The bake scripts write it at the end (`npm run pack-land` does it alone), and a test checks it matches
 
 The fog wall follows the OSM "Riverwood" neighbourhood outline, extended in the north-east to take in the Food Lion plaza on Pritchard Road and the Riverwood Ranch townhomes (`NE_EDGE` in the bake script), and in the west out past the far bank of the Neuse River, so the river and the Clayton River Walk along its east bank are in play.
 
@@ -214,6 +253,9 @@ src/
     vegetation.js    real trees (instanced snowy pines and bare hardwoods) and boulders
     effects.js       chimney smoke, flames, nearby fire and lantern lights
     collision.js     spatial hash for walls, props and trunks
+    tracks.js        footprints, hoofprints and ruts that fill in again
+    yule.js          the decorations of December 20th to 26th
+    stories.js       the carved markers and what they say
   life/
     rig.js           instanced, articulated low-poly bodies (people and animals)
     roads.js         walkable graph of the real streets, with A* routing
@@ -221,7 +263,9 @@ src/
     birds.js         songbirds and crows on roofs, fences and signs, and passing flocks
     magician.js      the one wandering magician and his spell particles
     carriages.js     horse-drawn coaches, carts and sleighs on the streets
-test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch)
+    rides.js         riding along in a carriage or the ferry
+test/                Vitest unit tests (terrain, ice, routing, collision, weather, waystones, keys, shops, doors, carriages, touch, journal, rides, rings, Yule)
+test/e2e/            a robot that plays the built village in a real browser
 ```
 
 ## Inside the buildings

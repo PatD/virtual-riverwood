@@ -892,7 +892,7 @@ export class Life {
       case 'warmer': {
         // At the fire from late afternoon into the night; a few at midday.
         const h = this.hour;
-        const out = (h > 16 || h < 0.5) || (a.shift < 0.3 && h > 11 && h < 14);
+        const out = a.shift < 0 || (h > 16 || h < 0.5) || (a.shift < 0.3 && h > 11 && h < 14);
         if (!out) { a.hidden.add('*'); return; }
         a.hidden.delete('*');
         this.setGround(a);

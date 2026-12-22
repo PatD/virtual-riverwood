@@ -41,7 +41,7 @@ export default defineConfig({
       },
       workbox: {
         // Everything needed to play: code, fonts, icons and the baked map + terrain.
-        globPatterns: ['**/*.{js,css,html,woff2,png,json,bin}'],
+        globPatterns: ['**/*.{js,css,html,woff2,png,webp,json,pack}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
