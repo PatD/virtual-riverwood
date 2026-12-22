@@ -371,7 +371,7 @@ for (const n of nodes.values()) {
   if (!t || !(t.amenity || t.leisure || t.name)) continue;
   const p = project(n.lat, n.lon);
   if (!near(p)) continue;
-  out.pois.push({ p, ...pick(t, ['name', 'amenity', 'leisure']) });
+  out.pois.push({ p, ...pick(t, ['name', 'amenity', 'leisure', 'addr:street']) });
 }
 
 // ---------- terrain ----------
