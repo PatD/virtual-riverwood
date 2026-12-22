@@ -138,7 +138,9 @@ minX -= 10; minY -= 10; maxX += 10; maxY += 10;
 const [mw, ms] = toMerc(minX, minY), [me, mn] = toMerc(maxX, maxY);
 
 async function tiles() {
-  const ept = await (await fetch(EPT + 'ept.json')).json();
+  const eptFile = path.join(CACHE, 'lidar', 'ept.json');
+  if (!fs.existsSync(eptFile)) fs.writeFileSync(eptFile, Buffer.from(await (await fetch(EPT + 'ept.json')).arrayBuffer()));
+  const ept = JSON.parse(fs.readFileSync(eptFile, 'utf8'));
   const [bx0, by0, , bx1] = ept.bounds, span = bx1 - bx0;
   const hier = new Map();
   const load = async (k) => {

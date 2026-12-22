@@ -52,7 +52,9 @@ h1 {
 .controls dt { font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 0.12em; color: var(--bone); }
 .controls dd { margin: 0; color: var(--bone-dim); }
 .note { font-size: 13px; font-style: italic; color: var(--bone-dim); margin: 10px 0 0; min-height: 1em; }
-.credit { font-size: 12px; color: rgba(233, 226, 208, 0.5); margin: 0; }
+.credit { font-size: 12px; color: rgba(233, 226, 208, 0.7); margin: 0; line-height: 1.5; }
+.credit a { color: inherit; }
+.credit a:hover, .credit a:focus-visible { color: var(--bone); }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
@@ -236,5 +238,5 @@ h1 {
   h1 { font-size: 44px; }
   .subtitle { margin: 4px 0 12px; font-size: 16px; }
   .controls { margin: 12px 0 8px; gap: 6px 14px; }
-  .credit { display: none; }
+  .credit { font-size: 11px; } /* never hidden: the map licences ask for it */
 }
