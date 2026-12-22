@@ -7,9 +7,45 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <title>Riverwood, a winter walk</title>
     <meta name="description" content="A first-person winter walk through Riverwood in Clayton, North Carolina, reimagined as a snowbound Nordic village." />
+    <meta name="application-name" content="Riverwood" />
+    <meta name="apple-mobile-web-app-title" content="Riverwood" />
     <meta name="theme-color" content="#1a1d22" />
-    <link rel="apple-touch-icon" href="icons/icon-192.png" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M8 40 32 14l24 26v12H8z' fill='%23d9cbb0'/%3E%3Cpath d='M4 42 32 10l28 32' stroke='%23f4f7fb' stroke-width='6' fill='none'/%3E%3C/svg%3E" />
+    <link rel="canonical" href="https://riverwoodskyrim.netlify.app/" />
+
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+    <!-- Link previews. Addresses must be absolute, so change them here if the site moves.
+         If the picture changes, give it a new file name: previews are cached by address. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Riverwood" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://riverwoodskyrim.netlify.app/" />
+    <meta property="og:title" content="Riverwood, a winter walk" />
+    <meta property="og:description" content="Walk the snowy streets, greet the villagers, or take wing as a raven. Riverwood in Clayton, NC, reimagined as a Nordic village in your browser." />
+    <meta property="og:image" content="https://riverwoodskyrim.netlify.app/share/riverwood-raven-view.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A raven's view down over snow-covered wooden houses, a cobbled street and a frozen lake." />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Riverwood, a winter walk",
+        "url": "https://riverwoodskyrim.netlify.app/",
+        "description": "A first-person winter walk through Riverwood in Clayton, North Carolina, reimagined as a snowbound Nordic village.",
+        "image": "https://riverwoodskyrim.netlify.app/share/riverwood-raven-view.jpg",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript and WebGL 2",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
     <canvas id="scene"></canvas>
