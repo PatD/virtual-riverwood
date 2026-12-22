@@ -55,6 +55,7 @@ export function opening(npc, ctx) {
   }
   if (npc.role === 'kid') return pick(['Hi! Are you new? You talk funny.', 'Do you want to see how far I can throw?', 'I am not supposed to talk to strangers. But hello.'], r);
   if (npc.role === 'knight' || npc.role === 'archer') return pick(['Halt. Ah, a traveller. Speak, then.', 'Keep to the lanes after dark. What do you need?', `${part === 'night' ? 'Late to be out' : 'Quiet watch so far'}. Something on your mind?`], r);
+  if (npc.role === 'magician') return pick(['Ah. You followed the lights. Most folk walk the other way.', 'Stand a little to the left, friend. Sparks do not look where they are going.', 'You can see me? Good. Some days I am not certain of it myself.'], r);
   if (ctx.shop) return pick([`Welcome to ${ctx.shop.title}. Take your time.`, `Come in out of the cold. This is ${ctx.shop.title}.`, 'Welcome, welcome. Looking for anything in particular?'], r);
   const hello = { morning: ['Morning.', 'Good morning to you.', 'Up early, are we?'], afternoon: ['Afternoon.', 'Good day.', 'Hail, traveller.'], evening: ['Evening.', 'Good evening, friend.', 'Getting dark already.'], night: ['Out late, are you?', 'Evening. Or morning, nearly.', "Can't sleep either?"] }[part];
   return `${pick(hello, r)} ${pick(['What can I do for you?', 'Need something?', 'You look like you have a question.', 'Cold one, isn\'t it?'], r)}`;
@@ -81,6 +82,7 @@ const WORK = {
   driver: ['Hauling goods from one end of Riverwood to the other.', 'Driving the cart. The horses know the way better than I do.'],
   shoveller: ['Clearing the path before it freezes over. Again.', 'Digging out. It never ends in winter.'],
   sweeper: ['Sweeping the step so customers do not slip on the way in.', 'Opening up. Or closing. The broom does not care which.'],
+  magician: ['Teaching light to dance. It is a slow pupil, but it never complains of the cold.', 'I walk until a lane feels too quiet, and then I mend that.', 'A little fire, a little frost, a star now and then. Watch, once we are done talking.'],
   keeper: ['Running this place, morning till close.', 'Minding the shop. Ask if you need anything.'],
 };
 
