@@ -10,6 +10,58 @@ const SNAP = 20; // metres: how far a listing may sit from its building
 const MIN_AREA = 60; // ignore sheds and kiosks when matching
 const DOOR_GAP = 5; // metres between shop doors along a front
 
+const FOOTPATHS = new Set(['footway', 'cycleway', 'path']);
+
+/**
+ * Closest point on any street to (x, y), as [px, py, road], or null.
+ * @param {object} [o]
+ * @param {number} [o.max] how far to look, in metres
+ * @param {(road:object) => boolean} [o.road] which streets count
+ * @param {(px:number, py:number) => boolean} [o.point] which points on them count
+ */
+export function nearestStreetPoint(roads, x, y, { max = 60, road = null, point = null } = {}) {
+  let best = null, bestD = max;
+  for (const r of roads) {
+    if (FOOTPATHS.has(r.t) || (road && !road(r))) continue;
+    const p = r.pts;
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i], b = p[i + 1];
+      // quick reject on bbox
+      if (Math.min(a[0], b[0]) - bestD > x || Math.max(a[0], b[0]) + bestD < x || Math.min(a[1], b[1]) - bestD > y || Math.max(a[1], b[1]) + bestD < y) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const px = a[0] + t * dx, py = a[1] + t * dy, d = Math.hypot(x - px, y - py);
+      if (d < bestD && (!point || point(px, py))) { bestD = d; best = [px, py, r]; }
+    }
+  }
+  return best;
+}
+
+/**
+ * The street point a building's front looks toward, or null. A business faces
+ * the street in its address, even when a back lane or car park runs closer;
+ * with no address, the nearest named street. Flats over shops that back onto a
+ * lane also face the named street. Everything else faces the nearest street.
+ */
+export function frontagePoint(roads, b, x = b.c[0], y = b.c[1]) {
+  const nearest = nearestStreetPoint(roads, x, y);
+  const named = (r) => r.n && r.t !== 'service';
+  if (b.shops?.length) {
+    const street = b.shops.find((q) => q['addr:street'])?.['addr:street'];
+    return (street && nearestStreetPoint(roads, x, y, { max: 200, road: (r) => r.n === street }))
+      || nearestStreetPoint(roads, x, y, { road: named }) || nearest;
+  }
+  if (b.building === 'apartments' && nearest?.[2].t === 'service') return nearestStreetPoint(roads, x, y, { road: named }) || nearest;
+  return nearest;
+}
+
+/** Which wall of a w by d block, turned by a, looks toward the offset (vx, vy)? */
+export function sideFacing(w, d, a, vx, vy) {
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const lx = vx * ca + vy * sa, lz = vx * sa - vy * ca;
+  return Math.abs(lx) / (w / 2) > Math.abs(lz) / (d / 2) * 1.15 ? { axis: 'x', sign: Math.sign(lx) || 1 } : { axis: 'z', sign: Math.sign(lz) || 1 };
+}
+
 /** Distance from (x, y) to a building's oriented footprint; 0 inside. */
 export function footprintDistance(b, x, y) {
   const ca = Math.cos(b.a), sa = Math.sin(b.a);

@@ -5,6 +5,7 @@ import { mulberry32 } from './data.js';
 import * as P from './props.js';
 import { themeFor } from './businesses.js';
 import { shopSign } from './signs.js';
+import { frontagePoint, nearestStreetPoint, sideFacing } from './shops.js';
 import { boxAlong } from './collision.js';
 
 // Turns every real Riverwood building footprint into a timber-and-stone house
@@ -81,22 +82,8 @@ export class Village {
     return k;
   }
 
-  nearestRoadPoint(x, y) {
-    let best = null, bestD = 60;
-    for (const r of this.world.layout.roads) {
-      if (r.t === 'footway' || r.t === 'cycleway' || r.t === 'path') continue;
-      const p = r.pts;
-      // quick reject on bbox
-      for (let i = 0; i < p.length - 1; i++) {
-        const a = p[i], b = p[i + 1];
-        if (Math.min(a[0], b[0]) - bestD > x || Math.max(a[0], b[0]) + bestD < x || Math.min(a[1], b[1]) - bestD > y || Math.max(a[1], b[1]) + bestD < y) continue;
-        const dx = b[0] - a[0], dy = b[1] - a[1];
-        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-        const px = a[0] + t * dx, py = a[1] + t * dy, d = Math.hypot(x - px, y - py);
-        if (d < bestD) { bestD = d; best = [px, py, r]; }
-      }
-    }
-    return best;
+  nearestRoadPoint(x, y, opts) {
+    return nearestStreetPoint(this.world.layout.roads, x, y, opts);
   }
 
   build() {
@@ -148,14 +135,8 @@ export class Village {
     const kit = this.kitAt(cx, cy);
 
     // Which side faces the street? Door goes there.
-    const road = this.nearestRoadPoint(cx, cy);
-    let doorSide = { axis: 'z', sign: 1 };
-    if (road) {
-      const vx = road[0] - cx, vy = road[1] - cy;
-      const lx = vx * ca + vy * sa;
-      const lz = vx * sa - vy * ca;
-      doorSide = Math.abs(lx) / (w / 2) > Math.abs(lz) / (d / 2) * 1.15 ? { axis: 'x', sign: Math.sign(lx) || 1 } : { axis: 'z', sign: Math.sign(lz) || 1 };
-    }
+    const road = frontagePoint(world.layout.roads, b, cx, cy);
+    const doorSide = road ? sideFacing(w, d, a, road[0] - cx, road[1] - cy) : { axis: 'z', sign: 1 };
 
     // Ground under the corners (layout coords), and under the door's face.
     const groundAtLocal = (lx, lz) => world.heightAt(cx + ca * lx + sa * lz, cy + sa * lx - ca * lz);
@@ -405,12 +386,18 @@ export class Village {
     if (road && kind !== 'shed' && !b.part) {
       for (const [i, dr] of doors.entries()) {
         const doorLayout = this.toLayout(cx, cy, a, dr.out.x, dr.out.z);
-        this.ground.stroke([doorLayout, [road[0], road[1]]], 1.6, '#bfb6a8', { alpha: 0.8, blur: 1 });
+        // A shop's path runs to the closest street or lane in front of its own
+        // door: the street it faces may be right across a car park.
+        const [fx, fy] = [doorLayout[0] - cx, doorLayout[1] - cy];
+        const [nx, ny] = dr.side.axis === 'z' ? [sa * dr.side.sign, -ca * dr.side.sign] : [ca * dr.side.sign, sa * dr.side.sign];
+        const ahead = (px, py) => (px - cx) * nx + (py - cy) * ny > fx * nx + fy * ny + 1;
+        const lane = (shops && this.nearestRoadPoint(doorLayout[0], doorLayout[1], { point: ahead })) || road;
+        this.ground.stroke([doorLayout, [lane[0], lane[1]]], 1.6, '#bfb6a8', { alpha: 0.8, blur: 1 });
         // What the inside needs to match the outside: the main block's size,
         // storeys, and where its door and ground-floor windows are.
         const dp = new THREE.Vector3(0, 0, 0).applyMatrix4(this.faceFrame(new THREE.Matrix4(), dr.side.axis, dr.side.sign, dr.along, 0, w, d));
         const room = { w, d, levels, door: { x: dp.x, z: dp.z }, windows: groundWindows, wings: wings ? wings.length - 1 : 0 };
-        this.homes.push({ door: doorLayout, building: b, kind, road: [road[0], road[1]], shops: dr.shops || null, doorIndex: i, room });
+        this.homes.push({ door: doorLayout, building: b, kind, road: [lane[0], lane[1]], shops: dr.shops || null, doorIndex: i, room });
       }
     }
     if (b.name && !b.part && !b.lidarOnly) this.labels.push({ x: (b.school || b).c[0], y: (b.school || b).c[1], name: b.name });
@@ -767,9 +754,10 @@ export class Village {
         kit.box('wood', 0.12, 0.12, 1.5, M(root, s * (w / 2 + 0.2), wallTop - 0.35, z), '#4a3a2c');
       }
     }
-    // Braziers by the door sides
+    // Braziers either side of the front
+    const front = shopSide?.axis === 'z' ? shopSide.sign : 1;
     for (const s of [1, -1]) {
-      const m = M(root, s * (w / 2 + 2.5), P.groundOffset(root, this.groundAt, s * (w / 2 + 2.5), d / 2 + 3.5), d / 2 + 3.5);
+      const m = M(root, s * (w / 2 + 2.5), P.groundOffset(root, this.groundAt, s * (w / 2 + 2.5), front * (d / 2 + 3.5)), front * (d / 2 + 3.5));
       kit.cylinder('iron', 0.45, 0.25, 0.5, 8, M(m, 0, 0.9, 0), '#2e2e2e');
       kit.box('iron', 0.1, 1.4, 0.1, M(m, 0, 0.2, 0), '#2e2e2e');
       kit.box('glow', 0.6, 0.15, 0.6, M(m, 0, 1.4, 0), '#ff9a40');
